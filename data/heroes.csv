@@ -1,0 +1,13 @@
+id_heroe,nombre,rol,tipo_ataque,fuerte_contra,debil_contra,arquetipo
+H01,Zedok,Asesino,Cuerpo a Cuerpo,Tirador,Tanque,Burst
+H02,Braumox,Tanque,Cuerpo a Cuerpo,Asesino,Mago,CrowdControl
+H03,Sorany,Soporte,Distancia,Iniciador,Asesino,Healer
+H04,VayneX,Tirador,Distancia,Tanque,Asesino,Hypercarry
+H05,Luxoria,Mago,Distancia,Luchador,Asesino,ControlBurst
+H06,DariusK,Luchador,Cuerpo a Cuerpo,Tanque,Tirador,Bruiser
+H07,Kataris,Asesino,Cuerpo a Cuerpo,Mago,Tanque,Roamer
+H08,Nautil,Tanque,Cuerpo a Cuerpo,Tirador,Luchador,Engage
+H09,Jannet,Soporte,Distancia,Asesino,Tirador,Disengage
+H10,Jinxer,Tirador,Distancia,Luchador,Asesino,DPS_AoE
+H11,Veigaroth,Mago,Distancia,Tanque,Asesino,AreaNuke
+H12,Garenus,Luchador,Cuerpo a Cuerpo,Asesino,Mago,Juggernaut
