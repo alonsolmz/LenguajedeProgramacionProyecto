@@ -1,17 +1,15 @@
 """
 Generador del Informe Word Oficial - Estructura Formal de Avance UTP
-Numeración secuencial desde I, Portada con lista de integrantes, Índice General,
-Secciones completadas de la Fase Inicial (Problemática, Objetivos, Requerimientos,
-I/O, Justificación de Paradigmas y Arquitectura) y Secciones Guiadas en Blanco
-para que los compañeros de equipo las completen.
+Con 6 Integrantes en la Portada, Índice General, Enlace Oficial de GitHub
+y Cajas Guiadas en Blanco para los 5 Integrantes restantes.
 """
 import os
 import docx
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
-from docx.oxml import parse_xml, OxmlElement
-from docx.oxml.ns import nsdecls, qn
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 
 
 def set_cell_background(cell, fill_hex):
@@ -36,7 +34,6 @@ def set_cell_margins(cell, top=100, bottom=100, left=150, right=150):
 def build_formal_word():
     doc = docx.Document()
 
-    # Configuración de márgenes estándar (2.5 cm)
     for section in doc.sections:
         section.top_margin = Inches(1)
         section.bottom_margin = Inches(1)
@@ -44,11 +41,10 @@ def build_formal_word():
         section.right_margin = Inches(1)
 
     COLOR_PRIMARY = RGBColor(163, 0, 0)      # Granate / Rojo UTP
-    COLOR_SECONDARY = RGBColor(31, 58, 82)   # Azul petróleo elegante
-    COLOR_TEXT = RGBColor(40, 40, 40)        # Gris carbón para lectura
-    COLOR_MUTED = RGBColor(100, 100, 100)    # Gris suave para notas
+    COLOR_SECONDARY = RGBColor(31, 58, 82)   # Azul petróleo
+    COLOR_TEXT = RGBColor(40, 40, 40)        # Gris carbón
+    COLOR_MUTED = RGBColor(100, 100, 100)    # Gris notas
 
-    # Helper de párrafos
     def add_p(text, bold_prefix=None, space_after=6, italic=False):
         p = doc.add_paragraph()
         p.paragraph_format.line_spacing = 1.15
@@ -91,7 +87,6 @@ def build_formal_word():
         return h
 
     def add_team_placeholder(titulo_seccion, responsable_sugerido, descripcion_tarea):
-        """Crea una caja sombreada visualmente clara para las secciones que llenarán los compañeros."""
         tbl = doc.add_table(rows=1, cols=1)
         tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
         cell = tbl.cell(0, 0)
@@ -113,9 +108,9 @@ def build_formal_word():
         r2.font.color.rgb = COLOR_PRIMARY
 
         r3 = p.add_run(
-            f"Instrucciones para el compañero:\n"
+            f"Instrucciones para el integrante:\n"
             f"{descripcion_tarea}\n\n"
-            f"[ESPACIO EN BLANCO RESERVADO PARA REDACCIÓN DEL EQUIPO...]"
+            f"[ESPACIO EN BLANCO RESERVADO PARA REDACCIÓN DEL INTEGRANTE...]"
         )
         r3.font.name = "Arial"
         r3.font.size = Pt(9.5)
@@ -124,12 +119,11 @@ def build_formal_word():
 
         doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-    # =========================================================================
-    # PORTADA FORMAL INSTITUCIONAL
-    # =========================================================================
+    # -------------------------------------------------------------------------
+    # PORTADA
+    # -------------------------------------------------------------------------
     p_inst = doc.add_paragraph()
     p_inst.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_inst.paragraph_format.space_after = Pt(2)
     r = p_inst.add_run("UNIVERSIDAD TECNOLÓGICA DEL PERÚ\n")
     r.font.name = "Arial"
     r.font.size = Pt(15)
@@ -138,15 +132,15 @@ def build_formal_word():
 
     p_fac = doc.add_paragraph()
     p_fac.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_fac.paragraph_format.space_after = Pt(28)
-    r = p_fac.add_run("FACULTAD DE INGENIERÍA\nCarrera de Ingeniería de Software / Ingeniería de Sistemas e Informática")
+    p_fac.paragraph_format.space_after = Pt(20)
+    r = p_fac.add_run("FACULTAD DE INGENIERÍA\nCarrera de Ingeniería de Software / Sistemas e Informática")
     r.font.name = "Arial"
     r.font.size = Pt(11)
     r.font.color.rgb = COLOR_SECONDARY
 
     p_tit = doc.add_paragraph()
     p_tit.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_tit.paragraph_format.space_after = Pt(14)
+    p_tit.paragraph_format.space_after = Pt(12)
     r = p_tit.add_run("INFORME DE AVANCE DE PROYECTO FINAL")
     r.font.name = "Arial"
     r.font.size = Pt(13)
@@ -155,30 +149,30 @@ def build_formal_word():
 
     p_proj = doc.add_paragraph()
     p_proj.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_proj.paragraph_format.space_after = Pt(40)
+    p_proj.paragraph_format.space_after = Pt(28)
     r = p_proj.add_run(
         "\"SISTEMA INTELIGENTE DE BALANCEO DE PARTIDAS (MATCHMAKING) "
         "Y DEDUCCIÓN DE SINERGIAS COMPETITIVAS MEDIANTE PROGRAMACIÓN MULTIPARADIGMA\""
     )
     r.font.name = "Arial"
-    r.font.size = Pt(14)
+    r.font.size = Pt(13.5)
     r.font.bold = True
     r.font.color.rgb = COLOR_PRIMARY
 
     p_cur = doc.add_paragraph()
     p_cur.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_cur.paragraph_format.space_after = Pt(30)
-    r = p_cur.add_run("CURSO: LENGUAJES DE PROGRAMACIÓN (100000SI68)\nSECCIÓN: [Completar]")
+    p_cur.paragraph_format.space_after = Pt(18)
+    r = p_cur.add_run("CURSO: LENGUAJES DE PROGRAMACIÓN (100000SI68)\nSECCIÓN: [Completar sección]")
     r.font.name = "Arial"
     r.font.size = Pt(11)
     r.font.bold = True
 
-    # Tabla de Integrantes y Docente
-    tbl_team = doc.add_table(rows=6, cols=3)
+    # Tabla con 6 Integrantes
+    tbl_team = doc.add_table(rows=7, cols=3)
     tbl_team.alignment = WD_TABLE_ALIGNMENT.CENTER
     hdr = tbl_team.rows[0].cells
     hdr[0].text = "N°"
-    hdr[1].text = "Apellidos y Nombres de Integrantes"
+    hdr[1].text = "Apellidos y Nombres de Integrantes (6 Alumnos)"
     hdr[2].text = "Código UTP"
     for c in hdr:
         set_cell_background(c, "1F3A52")
@@ -189,15 +183,16 @@ def build_formal_word():
                 run.font.bold = True
                 run.font.color.rgb = RGBColor(255, 255, 255)
 
-    integrantes_ejemplo = [
-        ("1", "[Tu Nombre y Apellidos]", "[Tu Código]"),
-        ("2", "[Integrante 2 - Por completar]", "[Código]"),
-        ("3", "[Integrante 3 - Por completar]", "[Código]"),
-        ("4", "[Integrante 4 - Por completar]", "[Código]"),
-        ("5", "[Integrante 5 - Por completar]", "[Código]"),
+    integrantes_lista = [
+        ("1", "[Alonso - Tu Nombre Completo / Líder]", "[Tu Código UTP]"),
+        ("2", "[Integrante 2 - Nombre y Apellidos]", "[Código UTP]"),
+        ("3", "[Integrante 3 - Nombre y Apellidos]", "[Código UTP]"),
+        ("4", "[Integrante 4 - Nombre y Apellidos]", "[Código UTP]"),
+        ("5", "[Integrante 5 - Nombre y Apellidos]", "[Código UTP]"),
+        ("6", "[Integrante 6 - Nombre y Apellidos]", "[Código UTP]"),
     ]
 
-    for idx, (num, nom, cod) in enumerate(integrantes_ejemplo, start=1):
+    for idx, (num, nom, cod) in enumerate(integrantes_lista, start=1):
         row = tbl_team.rows[idx].cells
         row[0].text = num
         row[1].text = nom
@@ -208,20 +203,20 @@ def build_formal_word():
                     run.font.name = "Arial"
                     run.font.size = Pt(9.5)
 
-    doc.add_paragraph().paragraph_format.space_after = Pt(30)
+    doc.add_paragraph().paragraph_format.space_after = Pt(20)
 
     p_doc = doc.add_paragraph()
     p_doc.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    r = p_doc.add_run("Docente del Curso: [Nombre del Docente]\nLima, Perú - Ciclo 2026\n")
+    r = p_doc.add_run("Docente: [Nombre del Docente del Curso]\nLima, Perú - Ciclo 2026\n")
     r.font.name = "Arial"
     r.font.size = Pt(10.5)
     r.font.italic = True
 
     doc.add_page_break()
 
-    # =========================================================================
-    # ÍNDICE GENERAL / TABLA DE CONTENIDO FORMAL
-    # =========================================================================
+    # -------------------------------------------------------------------------
+    # ÍNDICE GENERAL
+    # -------------------------------------------------------------------------
     p_ind = doc.add_paragraph()
     p_ind.alignment = WD_ALIGN_PARAGRAPH.CENTER
     r = p_ind.add_run("ÍNDICE GENERAL")
@@ -249,17 +244,17 @@ def build_formal_word():
         ("    6.2. Procesamiento Lógico y Computacional", "6"),
         ("    6.3. Resultados Esperados y Métricas de Salida", "7"),
         ("VII. JUSTIFICACIÓN DE LA APLICACIÓN DE LOS TRES PARADIGMAS", "7"),
-        ("    7.1. Paradigma Funcional (Inmutabilidad y Funciones de Orden Superior)", "7"),
+        ("    7.1. Paradigma Funcional (Inmutabilidad y Orden Superior)", "7"),
         ("    7.2. Paradigma Lógico (Inferencia Declarativa y Hechos)", "8"),
         ("    7.3. Paradigma Multiparadigma (POO y Analítica NumPy/Pandas)", "8"),
-        ("VIII. MARCO TEÓRICO [SECCIÓN RESERVADA PARA INTEGRANTES B Y C]", "9"),
+        ("VIII. MARCO TEÓRICO [ASIGNADO A INTEGRANTE 2 E INTEGRANTE 3]", "9"),
         ("IX. DISEÑO, ARQUITECTURA Y METODOLOGÍA DEL SISTEMA", "10"),
         ("X. DESARROLLO E IMPLEMENTACIÓN DEL SISTEMA (CÓDIGO BASE)", "11"),
         ("    10.1. Módulo Funcional (metrics.py)", "11"),
         ("    10.2. Módulo Lógico (engine_rules.py)", "12"),
         ("    10.3. Módulo Multiparadigma (models.py y analytics.py)", "13"),
         ("XI. RESULTADOS Y PRUEBAS PRELIMINARES DE EJECUCIÓN", "14"),
-        ("XII. CONCLUSIONES Y RECOMENDACIONES [SECCIÓN RESERVADA PARA INTEGRANTE D]", "15"),
+        ("XII. CONCLUSIONES Y RECOMENDACIONES [ASIGNADO A INTEGRANTE 5]", "15"),
         ("XIII. REFERENCIAS BIBLIOGRÁFICAS", "16"),
         ("XIV. ANEXOS (REPOSITORIO GITHUB Y ESTRUCTURA DE ARCHIVOS)", "16"),
     ]
@@ -282,21 +277,15 @@ def build_formal_word():
 
     doc.add_page_break()
 
-    # =========================================================================
     # I. TÍTULO Y DATOS GENERALES
-    # =========================================================================
     add_h1("I. TÍTULO Y DATOS GENERALES DEL PROYECTO")
-    add_p(
-        "Sistema Inteligente de Balanceo de Partidas (Matchmaking) y Deducción de Sinergias Competitivas mediante Programación Multiparadigma.",
-        bold_prefix="Título Oficial: "
-    )
+    add_p("Sistema Inteligente de Balanceo de Partidas (Matchmaking) y Deducción de Sinergias Competitivas mediante Programación Multiparadigma.", bold_prefix="Título Oficial: ")
     add_p("Lenguajes de Programación (Código: 100000SI68).", bold_prefix="Curso: ")
     add_p("Tecnología, Entretenimiento Digital y E-Sports.", bold_prefix="Área de Aplicación: ")
-    add_p("Python 3.13 con librerías nativas funcionales, módulos de inferencia lógica, NumPy y Pandas.", bold_prefix="Tecnologías Base: ")
+    add_p("Python 3.13 con librerías funcionales nativas, motor de reglas lógicas, NumPy y Pandas.", bold_prefix="Tecnologías Base: ")
+    add_p("https://github.com/alonsolmz/LenguajedeProgramacionProyecto", bold_prefix="Repositorio Oficial de GitHub: ")
 
-    # =========================================================================
-    # II. DESCRIPCIÓN DE LA PROBLEMÁTICA IDENTIFICADA
-    # =========================================================================
+    # II. DESCRIPCIÓN DE LA PROBLEMÁTICA
     add_h1("II. DESCRIPCIÓN DE LA PROBLEMÁTICA IDENTIFICADA")
     add_h2("2.1. Contexto real en la industria de videojuegos y e-sports")
     add_p(
@@ -314,9 +303,7 @@ def build_formal_word():
         "La presente investigación propone un diseño computacional multiparadigma que descompone el problema en sus naturalezas intrínsecas: (a) el tratamiento masivo inmutable de la cola de espera mediante Programación Funcional, (b) la deducción declarativa de compatibilidad de roles y contramedidas tácticas mediante Programación Lógica, y (c) la orquestación del dominio y la analítica matricial mediante Programación Orientada a Objetos integrada con NumPy y Pandas."
     )
 
-    # =========================================================================
-    # III. OBJETIVOS DEL SISTEMA
-    # =========================================================================
+    # III. OBJETIVOS
     add_h1("III. OBJETIVOS DEL SISTEMA")
     add_h2("3.1. Objetivo General")
     add_p(
@@ -328,17 +315,13 @@ def build_formal_word():
     add_p("3. Modelar las entidades del dominio competitivo (Jugador, Héroe, Equipo, Partida) bajo el paradigma orientado a objetos, garantizando encapsulamiento y modularidad.")
     add_p("4. Procesar y evaluar la paridad de las partidas mediante matrices vectoriales con NumPy y consolidar reportes tabulares por rol con Pandas.")
 
-    # =========================================================================
-    # IV. USUARIOS O BENEFICIARIOS
-    # =========================================================================
+    # IV. USUARIOS
     add_h1("IV. USUARIOS O BENEFICIARIOS")
     add_p("• Jugadores de videojuegos competitivos: Se benefician al recibir emparejamientos equitativos que reducen la frustración y sugerencias lógicas de personajes para equilibrar la escuadra.")
     add_p("• Analistas y Entrenadores de E-Sports: Disponen de un motor formal para analizar combinaciones estratégicas y contra-estrategias frente a rivales de liga.")
     add_p("• Desarrolladores y Proveedores de Servidores: Cuentan con una arquitectura desacoplada y eficiente para procesar colas masivas con bajo acoplamiento.")
 
-    # =========================================================================
-    # V. REQUERIMIENTOS FUNCIONALES Y NO FUNCIONALES
-    # =========================================================================
+    # V. REQUERIMIENTOS
     add_h1("V. REQUERIMIENTOS FUNCIONALES Y NO FUNCIONALES")
     add_h2("5.1. Requerimientos Funcionales")
     rf_items = [
@@ -379,13 +362,11 @@ def build_formal_word():
                     run.font.size = Pt(9.5)
 
     add_h2("5.2. Requerimientos No Funcionales")
-    add_p("• RNF01 - Rendimiento: El cálculo y distribución de una partida debe completarse en un tiempo de ejecución inferior a 1 segundo para lotes estándar.")
+    add_p("• RNF01 - Rendimiento: El cálculo y distribución de una partida debe completarse en un tiempo inferior a 1 segundo para lotes estándar.")
     add_p("• RNF02 - Modularidad: Cada paradigma debe residir en su propio paquete de software aislado sin dependencias circulares.")
     add_p("• RNF03 - Determinismo: Mismos datos de entrada y condiciones de cola deben arrojar idénticos resultados de balanceo.")
 
-    # =========================================================================
-    # VI. DATOS DE ENTRADA, PROCESOS Y RESULTADOS ESPERADOS
-    # =========================================================================
+    # VI. DATOS DE ENTRADA, PROCESOS Y RESULTADOS
     add_h1("VI. DATOS DE ENTRADA, PROCESOS Y RESULTADOS ESPERADOS")
     add_h2("6.1. Datos de Entrada")
     add_p("• Dataset jugadores.csv: 30 registros con columnas (id_jugador, nickname, victorias, derrotas, kills, deaths, assists, rol_preferido, ping_ms, mmr_base).")
@@ -402,12 +383,8 @@ def build_formal_word():
     add_p("• Diagnóstico de sinergia táctica con alertas de roles faltantes y sugerencias de contra-elección.")
     add_p("• Resumen analítico por rol exportado en consola y tabla de métricas de calidad.")
 
-    # =========================================================================
-    # VII. JUSTIFICACIÓN DE LA APLICACIÓN DE LOS TRES PARADIGMAS
-    # =========================================================================
+    # VII. JUSTIFICACIÓN DE PARADIGMAS
     add_h1("VII. JUSTIFICACIÓN DE LA APLICACIÓN DE LOS TRES PARADIGMAS")
-    add_p("A continuación se sustenta la pertinencia de cada paradigma según lo exigido en la rúbrica de evaluación:")
-
     tbl_just = doc.add_table(rows=4, cols=3)
     tbl_just.alignment = WD_TABLE_ALIGNMENT.CENTER
     hdr = tbl_just.rows[0].cells
@@ -454,101 +431,59 @@ def build_formal_word():
 
     doc.add_page_break()
 
-    # =========================================================================
-    # VIII. MARCO TEÓRICO [SECCIÓN RESERVADA PARA INTEGRANTES B Y C]
-    # =========================================================================
+    # VIII. MARCO TEÓRICO (CAJA GUÍA)
     add_h1("VIII. MARCO TEÓRICO")
     add_team_placeholder(
         titulo_seccion="Marco Teórico - Fundamentos de Paradigmas y Ciencia de Datos",
         responsable_sugerido="Integrante 2 e Integrante 3 del equipo",
         descripcion_tarea=(
-            "1. Redactar los conceptos de Programación Funcional (inmutabilidad, funciones puras, orden superior, cálculo lambda).\n"
-            "2. Redactar los fundamentos de Programación Lógica (hechos, predicados, unificación, resolución y motores de reglas).\n"
-            "3. Redactar los conceptos de Multiparadigma y Programación Orientada a Objetos (clases, herencia, encapsulamiento).\n"
-            "4. Describir las librerías NumPy y Pandas para la manipulación y análisis estadístico de datos.\n"
-            "5. Incluir citas en formato APA según la bibliografía del sílabo del curso (Martín Villalba, Hinojosa Gutiérrez, Oviedo Regino)."
+            "1. Integrante 2: Redactar los fundamentos teóricos de Programación Funcional (inmutabilidad, funciones puras, orden superior, cálculo lambda) y Programación Lógica (hechos, predicados, unificación, resolución).\n"
+            "2. Integrante 3: Redactar los conceptos de Programación Orientada a Objetos (clases, encapsulamiento, herencia, abstracción) y la introducción a la Ciencia de Datos con NumPy y Pandas.\n"
+            "3. Ambos: Incluir citas bibliográficas formales en formato APA basadas en los libros del sílabo (Martín Villalba, Hinojosa Gutiérrez, Oviedo Regino)."
         )
     )
 
-    # =========================================================================
-    # IX. DISEÑO, ARQUITECTURA Y METODOLOGÍA DEL SISTEMA
-    # =========================================================================
+    # IX. DISEÑO Y METODOLOGÍA
     add_h1("IX. DISEÑO, ARQUITECTURA Y METODOLOGÍA DEL SISTEMA")
-    add_p(
-        "El sistema ha sido modularizado siguiendo el principio de alta cohesión y bajo acoplamiento, reflejando directamente las unidades de aprendizaje del curso de Lenguajes de Programación:"
-    )
-    add_p("• data/: Almacena los datasets de prueba (jugadores.csv y heroes.csv).")
+    add_p("El sistema ha sido estructurado en módulos desacoplados:")
+    add_p("• data/: Datasets de prueba (jugadores.csv y heroes.csv).")
     add_p("• src/funcional/metrics.py: Funciones puras, lambdas, transformaciones inmutables y partición recursiva.")
     add_p("• src/logico/engine_rules.py: Base de conocimiento, predicados y motor de inferencia de sinergias.")
     add_p("• src/multiparadigma/models.py: Jerarquía de clases POO (EntidadJuego, Jugador, Heroe, Equipo, Partida).")
     add_p("• src/multiparadigma/analytics.py: Funciones estadísticas vectoriales con NumPy y agregación con Pandas.")
-    add_p("• src/main.py: Pipeline integrador que orquesta los tres paradigmas de forma coordinada.")
+    add_p("• src/main.py: Orquestador general del sistema.")
 
-    # =========================================================================
-    # X. DESARROLLO E IMPLEMENTACIÓN DEL SISTEMA (CÓDIGO BASE)
-    # =========================================================================
+    # X. IMPLEMENTACIÓN
     add_h1("X. DESARROLLO E IMPLEMENTACIÓN DEL SISTEMA")
     add_h2("10.1. Módulo Funcional (metrics.py)")
-    add_p(
-        "Se implementaron funciones puras para calcular el KDA y el Performance Score. La distribución de las escuadras se realiza de manera recursiva:\n"
-        "```python\n"
-        "def balancear_equipos_recursivo(jugadores_ordenados, equipo_a=None, equipo_b=None):\n"
-        "    if not jugadores_ordenados: return equipo_a, equipo_b\n"
-        "    siguiente, resto = jugadores_ordenados[0], jugadores_ordenados[1:]\n"
-        "    score_a = sum(j['performance_score'] for j in equipo_a)\n"
-        "    score_b = sum(j['performance_score'] for j in equipo_b)\n"
-        "    if len(equipo_a) < 5 and (score_a <= score_b or len(equipo_b) >= 5):\n"
-        "        return balancear_equipos_recursivo(resto, equipo_a + [siguiente], equipo_b)\n"
-        "    return balancear_equipos_recursivo(resto, equipo_a, equipo_b + [siguiente])\n"
-        "```"
-    )
+    add_p("Se implementaron funciones puras para calcular el KDA y el Performance Score, además de un algoritmo recursivo puro para balancear 5 vs 5 sin bucles mutables.")
 
     add_h2("10.2. Módulo Lógico (engine_rules.py)")
-    add_p(
-        "Se modeló una Base de Conocimiento con hechos de relaciones de ventaja entre arquetipos y predicados declarativos para inferir contra-estrategias frente a la formación rival:\n"
-        "```python\n"
-        "def inferir_counter_pick(self, roles_equipo_rival, heroes_disponibles):\n"
-        "    # Regla: Si rival posee rol R_rival y ventaja(R_counter, R_rival) -> Deducir recomendación\n"
-        "    sugerencias = []\n"
-        "    for rol_rival in set(roles_equipo_rival):\n"
-        "        for rol_counter, presa in self.kb.ventajas.items():\n"
-        "            if presa == rol_rival:\n"
-        "                # Deducción y filtrado de héroes sugeridos\n"
-        "```"
-    )
+    add_p("Se modeló una Base de Conocimiento con hechos de relaciones de ventaja y predicados declarativos para inferir contra-estrategias frente a la formación rival.")
 
     add_h2("10.3. Módulo Multiparadigma (models.py y analytics.py)")
-    add_p(
-        "Se estructuró la jerarquía de clases POO y se implementó la evaluación de calidad de la partida utilizando NumPy para calcular la diferencia de medias y el Índice de Equidad Competitiva (Fairness Index)."
-    )
+    add_p("Se estructuró la jerarquía de clases POO y se implementó la evaluación de calidad de la partida utilizando NumPy para calcular la diferencia de medias y el Índice de Equidad Competitiva.")
 
-    # =========================================================================
-    # XI. RESULTADOS Y PRUEBAS PRELIMINARES DE EJECUCIÓN
-    # =========================================================================
+    # XI. RESULTADOS
     add_h1("XI. RESULTADOS Y PRUEBAS PRELIMINARES DE EJECUCIÓN")
-    add_p("Al ejecutar el pipeline principal del sistema sobre el dataset de 30 jugadores, se obtuvieron los siguientes resultados:")
     add_p("1. Filtrado Funcional: 29 de 30 jugadores superaron los filtros de latencia (ping <= 70 ms) y calidad competitiva.")
-    add_p("2. Equidad Numérica (NumPy): El equipo Dragons Vanguard obtuvo un Score promedio de 1904.34 pts, frente a 1904.39 pts de Phoenix Legion. La disparidad fue de solo 0.05 puntos, logrando un Índice de Equidad del 100.0% (Calificación: EXCELENTE).")
-    add_p("3. Inferencia Lógica: El motor detectó la ausencia del rol 'Tirador' en la primera escuadra y sugirió contramedidas de Asesino (Zedok, Kataris) y Tanque (Braumox, Nautil) frente a los atacantes del rival.")
-    add_p("4. Agrupación (Pandas): Se exportó la tabla de resumen donde el rol Soporte demostró el mayor winrate medio (65.50%) y los Tiradores la menor latencia media (29.6 ms).")
+    add_p("2. Equidad Numérica (NumPy): El equipo Dragons Vanguard obtuvo un Score promedio de 1904.34 pts, frente a 1904.39 pts de Phoenix Legion (disparidad de solo 0.05 puntos, Índice de Equidad del 100.0% EXCELENTE).")
+    add_p("3. Inferencia Lógica: Detección automática de la ausencia del rol 'Tirador' y sugerencias de contra-elección (Zedok, Kataris, Braumox, Nautil).")
+    add_p("4. Agrupación (Pandas): El rol Soporte demostró el mayor winrate medio (65.50%) y los Tiradores la menor latencia media (29.6 ms).")
 
-    # =========================================================================
-    # XII. CONCLUSIONES Y RECOMENDACIONES [SECCIÓN RESERVADA PARA INTEGRANTE D]
-    # =========================================================================
+    # XII. CONCLUSIONES (CAJA GUÍA)
     add_h1("XII. CONCLUSIONES Y RECOMENDACIONES")
     add_team_placeholder(
-        titulo_seccion="Conclusiones y Recomendaciones del Proyecto",
-        responsable_sugerido="Integrante 4 / Integrante 5 del equipo",
+        titulo_seccion="Conclusiones, Dificultades y Recomendaciones",
+        responsable_sugerido="Integrante 5 del equipo",
         descripcion_tarea=(
             "1. Redactar 4 conclusiones claras sobre el impacto del uso de los 3 paradigmas (ventajas y limitaciones observadas en la práctica).\n"
-            "2. Redactar las dificultades encontradas durante el desarrollo (ej. modelado de reglas lógicas en Python, estructuración de la recursión funcional).\n"
-            "3. Proponer recomendaciones y líneas de trabajo futuro (ej. interfaz web gráfica interactiva, integración con APIs reales de Riot Games o Steam)."
+            "2. Redactar las dificultades encontradas durante el desarrollo del proyecto.\n"
+            "3. Proponer recomendaciones y líneas de trabajo futuro (ej. interfaz gráfica interactiva, consumo de APIs en vivo)."
         )
     )
 
-    # =========================================================================
-    # XIII. REFERENCIAS BIBLIOGRÁFICAS
-    # =========================================================================
+    # XIII. REFERENCIAS
     add_h1("XIII. REFERENCIAS BIBLIOGRÁFICAS")
     add_p("1. Martín Villalba, Carla. Lenguajes de programación. UNED - Universidad Nacional de Educación a Distancia.")
     add_p("2. Hinojosa Gutiérrez, Ángel. Python paso a paso. Editorial RA-MA.")
@@ -556,19 +491,16 @@ def build_formal_word():
     add_p("4. García Serrano, Alberto (2017). Inteligencia artificial. Editorial Alfaomega.")
     add_p("5. McKinney, Wes (2022). Python for Data Analysis: Data Wrangling with Pandas, NumPy, and Jupyter. O'Reilly Media.")
 
-    # =========================================================================
     # XIV. ANEXOS
-    # =========================================================================
     add_h1("XIV. ANEXOS")
-    add_p("[Repositorio Oficial en GitHub - Colocar enlace del repositorio del grupo aquí]", bold_prefix="Repositorio de Código Fuente: ")
-    add_p("El código fuente completo y los datasets se encuentran estructurados en las carpetas /data y /src del proyecto.")
+    add_p("https://github.com/alonsolmz/LenguajedeProgramacionProyecto", bold_prefix="Repositorio Oficial de GitHub: ")
+    add_p("El código fuente completo y los datasets se encuentran estructurados en el repositorio oficial indicado.")
 
-    # Guardar documento final
     output_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
     os.makedirs(output_dir, exist_ok=True)
     ruta_guardado = os.path.join(output_dir, "INFORME_PROYECTO_FINAL_LP.docx")
     doc.save(ruta_guardado)
-    print(f"Informe Word formal regenerado exitosamente en: {ruta_guardado}")
+    print(f"Informe Word formal actualizado con 6 integrantes en: {ruta_guardado}")
 
 
 if __name__ == "__main__":
