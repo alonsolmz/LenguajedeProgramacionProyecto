@@ -1,16 +1,14 @@
 """
-Servidor Web Interactivo del Sistema Multiparadigma (Flask).
-Permite visualizar y accionar el pipeline de los 3 paradigmas en tiempo real:
-- Paradigma Funcional: Filtro inmutable y partición recursiva 5 vs 5.
-- Paradigma Lógico: Motor de inferencia de balance y deducción de counter-picks.
-- Paradigma Multiparadigma: Modelos POO y analítica matricial con NumPy y Pandas.
+Servidor Web Interactivo - NEXUS ARENA (Matchmaking & Tactical Synergy Engine)
+Expone la API REST y sirve la aplicación web interactiva.
 """
 import os
 import sys
-import json
-from flask import Flask, jsonify, request, render_template_string
+import random
+import numpy as np
+import pandas as pd
+from flask import Flask, jsonify, request, render_template
 
-# Asegurar path de importación
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(BASE_DIR)
 
@@ -20,92 +18,127 @@ from src.funcional.metrics import (
     ordenar_jugadores_por_score,
     calcular_promedio_metrica,
     balancear_equipos_recursivo,
+    seleccionar_lote_role_queue,
 )
 from src.logico.engine_rules import MotorInferenciaLogica
 from src.multiparadigma.models import Jugador, Heroe, Equipo, Partida
 from src.multiparadigma.analytics import AnaliticaPartidas
 
-app = Flask(__name__)
+TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+app = Flask(__name__, template_folder=TEMPLATE_DIR, static_folder=STATIC_DIR)
 
 RUTA_JUGADORES = os.path.join(BASE_DIR, "data", "jugadores.csv")
 RUTA_HEROES = os.path.join(BASE_DIR, "data", "heroes.csv")
 
+motor_logico = MotorInferenciaLogica()
 
-def ejecutar_pipeline_completo():
-    """Ejecuta los tres paradigmas de extremo a extremo y retorna un diccionario con todo."""
+
+def _construir_equipo(nombre: str, lado: str, roster: list, dict_heroes: dict) -> Equipo:
+    equipo = Equipo(nombre_equipo=nombre, lado=lado)
+    for d in roster:
+        j = Jugador(
+            d["id_jugador"], d["nickname"], int(d["victorias"]), int(d["derrotas"]),
+            int(d["kills"]), int(d["deaths"]), int(d["assists"]), d["rol_preferido"],
+            int(d["ping_ms"]), int(d["mmr_base"])
+        )
+        j.performance_score = float(d["performance_score"])
+        h_match = next((h for h in dict_heroes.values() if h.rol == j.rol_preferido), None)
+        if h_match:
+            j.asignar_heroe(h_match)
+        equipo.agregar_miembro(j)
+    return equipo
+
+
+def _calcular_probabilidad_victoria(score_a: float, score_b: float, bal_a: bool, bal_b: bool) -> tuple[float, float]:
+    """Calcula probabilidad logística con NumPy considerando score y bono táctico de balance."""
+    bonus_a = 18.0 if bal_a else 0.0
+    bonus_b = 18.0 if bal_b else 0.0
+    diff = (score_a + bonus_a) - (score_b + bonus_b)
+    prob_a = float(1.0 / (1.0 + np.exp(-diff / 45.0)) * 100.0)
+    prob_a = round(prob_a, 1)
+    prob_b = round(100.0 - prob_a, 1)
+    return prob_a, prob_b
+
+
+def ejecutar_matchmaking(ping_max: int = 70, score_min: float = 1400.0, modo: str = "role_queue"):
     df_raw = AnaliticaPartidas.cargar_jugadores_csv(RUTA_JUGADORES)
     df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
     jugadores_raw = df_raw.to_dict(orient="records")
     heroes_lista = df_heroes.to_dict(orient="records")
 
-    # 1. FUNCIONAL
+    # 1. Pipeline Funcional
     jugadores_enriquecidos = enriquecer_lista_jugadores(jugadores_raw)
     jugadores_elegibles = filtrar_jugadores_elegibles(
-        jugadores_enriquecidos, criterio_ping=70, criterio_min_score=1400.0
+        jugadores_enriquecidos, criterio_ping=ping_max, criterio_min_score=score_min
     )
     jugadores_ordenados = ordenar_jugadores_por_score(jugadores_elegibles)
-    top_10 = jugadores_ordenados[:10]
-    roster_a, roster_b = balancear_equipos_recursivo(top_10)
 
+    if len(jugadores_ordenados) < 10:
+        return {"error": f"Solo hay {len(jugadores_ordenados)} jugadores elegibles con estos filtros. Se necesitan al menos 10 para armar una partida 5v5."}
+
+    if modo == "role_queue":
+        lote_10 = seleccionar_lote_role_queue(jugadores_ordenados)
+    elif modo == "aleatorio":
+        muestra = random.sample(jugadores_ordenados, 10)
+        lote_10 = ordenar_jugadores_por_score(muestra)
+    else:
+        lote_10 = jugadores_ordenados[:10]
+
+    roster_a, roster_b = balancear_equipos_recursivo(lote_10)
     prom_a = calcular_promedio_metrica(roster_a, "performance_score")
     prom_b = calcular_promedio_metrica(roster_b, "performance_score")
 
-    # 2. MULTIPARADIGMA (POO)
-    equipo_azul = Equipo(nombre_equipo="Dragons Vanguard", lado="Azul")
-    equipo_rojo = Equipo(nombre_equipo="Phoenix Legion", lado="Rojo")
+    # 2. Modelado POO
     dict_heroes = {h["nombre"]: Heroe(**h) for h in heroes_lista}
+    equipo_azul = _construir_equipo("Dragons Vanguard", "Azul", roster_a, dict_heroes)
+    equipo_rojo = _construir_equipo("Phoenix Legion", "Rojo", roster_b, dict_heroes)
+    partida_id = f"NX-{random.randint(1000, 9999)}"
+    partida = Partida(partida_id, equipo_azul, equipo_rojo)
 
-    for d in roster_a:
-        j = Jugador(
-            d["id_jugador"], d["nickname"], d["victorias"], d["derrotas"],
-            d["kills"], d["deaths"], d["assists"], d["rol_preferido"],
-            d["ping_ms"], d["mmr_base"]
-        )
-        j.performance_score = d["performance_score"]
-        h_match = next((h for h in dict_heroes.values() if h.rol == j.rol_preferido), None)
-        if h_match:
-            j.asignar_heroe(h_match)
-        equipo_azul.agregar_miembro(j)
-
-    for d in roster_b:
-        j = Jugador(
-            d["id_jugador"], d["nickname"], d["victorias"], d["derrotas"],
-            d["kills"], d["deaths"], d["assists"], d["rol_preferido"],
-            d["ping_ms"], d["mmr_base"]
-        )
-        j.performance_score = d["performance_score"]
-        h_match = next((h for h in dict_heroes.values() if h.rol == j.rol_preferido), None)
-        if h_match:
-            j.asignar_heroe(h_match)
-        equipo_rojo.agregar_miembro(j)
-
-    partida = Partida("MATCH-2026-X01", equipo_azul, equipo_rojo)
-
-    # 3. LÓGICO
-    motor_logico = MotorInferenciaLogica()
+    # 3. Motor Lógico
     diag_azul = motor_logico.evaluar_balance_composicion(equipo_azul.roles_seleccionados)
     diag_rojo = motor_logico.evaluar_balance_composicion(equipo_rojo.roles_seleccionados)
     counters_azul = motor_logico.inferir_counter_pick(equipo_rojo.roles_seleccionados, heroes_lista)
     counters_rojo = motor_logico.inferir_counter_pick(equipo_azul.roles_seleccionados, heroes_lista)
 
-    # 4. CIENCIA DE DATOS (NUMPY & PANDAS)
+    # 4. Analítica NumPy & Pandas
     scores_azul = [j.performance_score for j in equipo_azul.miembros]
     scores_rojo = [j.performance_score for j in equipo_rojo.miembros]
     calidad = AnaliticaPartidas.evaluar_calidad_match(scores_azul, scores_rojo)
     stats_cola = AnaliticaPartidas.calcular_metricas_numpy([j["performance_score"] for j in jugadores_elegibles])
     tabla_roles = AnaliticaPartidas.generar_reporte_roles(df_raw).to_dict(orient="records")
 
+    prob_a, prob_b = _calcular_probabilidad_victoria(
+        prom_a, prom_b, diag_azul["es_balanceado"], diag_rojo["es_balanceado"]
+    )
+
+    # Distribución por rangos de score para gráfico (NumPy histogram)
+    all_scores = np.array([j["performance_score"] for j in jugadores_enriquecidos])
+    counts, bin_edges = np.histogram(all_scores, bins=6)
+    histograma = [
+        {
+            "rango": f"{int(bin_edges[i])}-{int(bin_edges[i+1])}",
+            "cantidad": int(counts[i])
+        }
+        for i in range(len(counts))
+    ]
+
     return {
         "resumen_cola": {
             "total_recibidos": len(jugadores_raw),
             "total_elegibles": len(jugadores_elegibles),
-            "descartados_ping": len(jugadores_raw) - len(jugadores_elegibles),
+            "descartados": len(jugadores_raw) - len(jugadores_elegibles),
         },
         "partida": {
             "id": partida.id_partida,
+            "modo": modo,
             "disparidad": round(partida.disparidad_score, 2),
             "equidad_pct": calidad["indice_equidad_pct"],
             "calificacion": calidad["calificacion"],
+            "prob_azul": prob_a,
+            "prob_rojo": prob_b,
         },
         "equipo_azul": {
             "nombre": equipo_azul.nombre,
@@ -113,7 +146,7 @@ def ejecutar_pipeline_completo():
             "score_promedio": prom_a,
             "miembros": [j.to_dict() for j in equipo_azul.miembros],
             "diagnostico_logico": diag_azul,
-            "counter_picks_recomendados": counters_azul[:3],
+            "counter_picks_recomendados": counters_azul[:4],
         },
         "equipo_rojo": {
             "nombre": equipo_rojo.nombre,
@@ -121,471 +154,134 @@ def ejecutar_pipeline_completo():
             "score_promedio": prom_b,
             "miembros": [j.to_dict() for j in equipo_rojo.miembros],
             "diagnostico_logico": diag_rojo,
-            "counter_picks_recomendados": counters_rojo[:3],
+            "counter_picks_recomendados": counters_rojo[:4],
         },
+        "heroes_disponibles": heroes_lista,
         "analitica_numpy": stats_cola,
+        "histograma_scores": histograma,
         "analitica_pandas_roles": tabla_roles,
     }
 
 
-# HTML / CSS / JS del Dashboard Interactivo
-HTML_TEMPLATE = """
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Matchmaking & Sinergias Multiparadigma - UTP</title>
-    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-dark: #0B0F19;
-            --card-bg: #111827;
-            --border: #1F2937;
-            --blue-team: #2563EB;
-            --red-team: #DC2626;
-            --accent-cyan: #06B6D4;
-            --accent-gold: #F59E0B;
-            --text-light: #F9FAFB;
-            --text-muted: #9CA3AF;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            background-color: var(--bg-dark);
-            color: var(--text-light);
-            font-family: 'Inter', sans-serif;
-            padding: 24px;
-            min-height: 100vh;
-        }
-        header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 2px solid var(--border);
-            padding-bottom: 16px;
-            margin-bottom: 24px;
-        }
-        .header-title h1 {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 28px;
-            font-weight: 700;
-            color: #FFFFFF;
-            letter-spacing: 1px;
-        }
-        .header-title p {
-            color: var(--accent-cyan);
-            font-size: 13px;
-            font-weight: 600;
-            margin-top: 4px;
-        }
-        .badges-top {
-            display: flex;
-            gap: 10px;
-        }
-        .badge {
-            padding: 6px 12px;
-            border-radius: 6px;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .badge-funcional { background: #065F46; color: #34D399; }
-        .badge-logico { background: #581C87; color: #C084FC; }
-        .badge-multi { background: #1E3A8A; color: #60A5FA; }
-
-        .btn-action {
-            background: linear-gradient(135deg, #DC2626 0%, #B91C1C 100%);
-            color: white;
-            border: none;
-            padding: 12px 24px;
-            border-radius: 8px;
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 16px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            cursor: pointer;
-            transition: all 0.2s;
-            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
-        }
-        .btn-action:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(220, 38, 38, 0.6);
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 16px;
-            margin-bottom: 24px;
-        }
-        .stat-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 16px;
-        }
-        .stat-card h3 {
-            font-size: 12px;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .stat-card .value {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 28px;
-            font-weight: 700;
-            margin-top: 6px;
-            color: #FFFFFF;
-        }
-        .stat-card .desc {
-            font-size: 11px;
-            color: var(--accent-cyan);
-            margin-top: 4px;
-        }
-
-        .match-container {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            margin-bottom: 24px;
-        }
-        @media (max-width: 900px) {
-            .match-container { grid-template-columns: 1fr; }
-        }
-        .team-card {
-            background: var(--card-bg);
-            border-radius: 12px;
-            overflow: hidden;
-            border: 1px solid var(--border);
-        }
-        .team-card.blue { border-top: 4px solid var(--blue-team); }
-        .team-card.red { border-top: 4px solid var(--red-team); }
-        .team-header {
-            padding: 16px 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: rgba(255, 255, 255, 0.02);
-            border-bottom: 1px solid var(--border);
-        }
-        .team-name {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 20px;
-            font-weight: 700;
-        }
-        .team-score {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 16px;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 6px;
-        }
-        .blue .team-score { background: rgba(37, 99, 235, 0.2); color: #60A5FA; }
-        .red .team-score { background: rgba(220, 38, 38, 0.2); color: #F87171; }
-
-        .players-list {
-            padding: 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-        .player-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: rgba(255, 255, 255, 0.03);
-            padding: 10px 14px;
-            border-radius: 8px;
-            font-size: 13px;
-        }
-        .player-info { display: flex; align-items: center; gap: 10px; }
-        .role-tag {
-            font-size: 10px;
-            font-weight: 700;
-            padding: 2px 8px;
-            border-radius: 4px;
-            text-transform: uppercase;
-        }
-        .role-Asesino { background: #7F1D1D; color: #FCA5A5; }
-        .role-Tanque { background: #14532D; color: #86EFAC; }
-        .role-Soporte { background: #0E7490; color: #67E8F9; }
-        .role-Tirador { background: #78350F; color: #FCD34D; }
-        .role-Mago { background: #4C1D95; color: #D8B4FE; }
-        .role-Luchador { background: #831843; color: #F472B6; }
-
-        .logic-panel {
-            padding: 14px 16px;
-            background: rgba(0, 0, 0, 0.2);
-            border-top: 1px solid var(--border);
-            font-size: 12px;
-        }
-        .logic-panel h4 {
-            color: var(--accent-gold);
-            font-size: 12px;
-            text-transform: uppercase;
-            margin-bottom: 6px;
-        }
-
-        .data-section {
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 24px;
-        }
-        .data-section h3 {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 18px;
-            margin-bottom: 14px;
-            color: #FFFFFF;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-        th, td {
-            text-align: left;
-            padding: 10px 14px;
-            border-bottom: 1px solid var(--border);
-        }
-        th {
-            color: var(--text-muted);
-            text-transform: uppercase;
-            font-size: 11px;
-            letter-spacing: 0.5px;
-        }
-        tr:hover td { background: rgba(255, 255, 255, 0.02); }
-    </style>
-</head>
-<body>
-    <header>
-        <div class="header-title">
-            <h1>SISTEMA INTELIGENTE DE MATCHMAKING & SINERGIAS</h1>
-            <p>PROYECTO FINAL - LENGUAJES DE PROGRAMACIÓN (100000SI68) | UTP 2026</p>
-        </div>
-        <div class="badges-top">
-            <span class="badge badge-funcional">U1: Funcional</span>
-            <span class="badge badge-logico">U2: Lógico</span>
-            <span class="badge badge-multi">U3: POO + Datos</span>
-            <button class="btn-action" onclick="ejecutarMatchmaking()">⚡ RE-EJECUTAR MATCHMAKING</button>
-        </div>
-    </header>
-
-    <div class="stats-grid">
-        <div class="stat-card">
-            <h3>Disparidad de Habilidad</h3>
-            <div class="value" id="val-disparidad">0.09 pts</div>
-            <div class="desc">Cálculo NumPy paritario</div>
-        </div>
-        <div class="stat-card">
-            <h3>Índice de Equidad</h3>
-            <div class="value" id="val-equidad" style="color: #34D399;">99.99%</div>
-            <div class="desc">Calificación: EXCELENTE</div>
-        </div>
-        <div class="stat-card">
-            <h3>Cola Procesada (Funcional)</h3>
-            <div class="value" id="val-cola">47 / 50</div>
-            <div class="desc">3 descartados por latencia > 70ms</div>
-        </div>
-        <div class="stat-card">
-            <h3>Desv. Estándar (NumPy)</h3>
-            <div class="value" id="val-std">119.99</div>
-            <div class="desc">Varianza de score: 14,398.17</div>
-        </div>
-    </div>
-
-    <div class="match-container">
-        <!-- EQUIPO AZUL -->
-        <div class="team-card blue" id="card-azul">
-            <div class="team-header">
-                <span class="team-name" id="azul-nombre">Dragons Vanguard (Azul)</span>
-                <span class="team-score" id="azul-score">Score Promedio: 1950.99</span>
-            </div>
-            <div class="players-list" id="azul-players">
-                <!-- Se llena dinámicamente -->
-            </div>
-            <div class="logic-panel" id="azul-logico">
-                <!-- Diagnóstico lógico -->
-            </div>
-        </div>
-
-        <!-- EQUIPO ROJO -->
-        <div class="team-card red" id="card-rojo">
-            <div class="team-header">
-                <span class="team-name" id="rojo-nombre">Phoenix Legion (Rojo)</span>
-                <span class="team-score" id="rojo-score">Score Promedio: 1951.08</span>
-            </div>
-            <div class="players-list" id="rojo-players">
-                <!-- Se llena dinámicamente -->
-            </div>
-            <div class="logic-panel" id="rojo-logico">
-                <!-- Diagnóstico lógico -->
-            </div>
-        </div>
-    </div>
-
-    <!-- ANÁLISIS PANDAS -->
-    <div class="data-section">
-        <h3>REPORTE AGREGADO POR ROL DE JUEGO (CIENCIA DE DATOS CON PANDAS)</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Rol Preferido</th>
-                    <th>Total Jugadores</th>
-                    <th>Promedio MMR</th>
-                    <th>Winrate Global Promedio</th>
-                    <th>Latencia Promedio (Ping)</th>
-                </tr>
-            </thead>
-            <tbody id="tabla-roles-body">
-                <!-- Se llena dinámicamente -->
-            </tbody>
-        </table>
-    </div>
-
-    <script>
-        async function cargarDatos() {
-            try {
-                const res = await fetch('/api/matchmaking');
-                const data = await res.json();
-                renderizarDashboard(data);
-            } catch (err) {
-                console.error("Error al cargar datos:", err);
-            }
-        }
-
-        function renderizarDashboard(data) {
-            document.getElementById('val-disparidad').innerText = data.partida.disparidad + " pts";
-            document.getElementById('val-equidad').innerText = data.partida.equidad_pct + "%";
-            document.getElementById('val-cola').innerText = data.resumen_cola.total_elegibles + " / " + data.resumen_cola.total_recibidos;
-            document.getElementById('val-std').innerText = data.analitica_numpy.desviacion_std;
-
-            // Render Azul
-            document.getElementById('azul-nombre').innerText = data.equipo_azul.nombre + " (Azul)";
-            document.getElementById('azul-score').innerText = "Score Promedio: " + data.equipo_azul.score_promedio;
-            const containerAzul = document.getElementById('azul-players');
-            containerAzul.innerHTML = "";
-            data.equipo_azul.miembros.forEach(m => {
-                containerAzul.innerHTML += `
-                    <div class="player-row">
-                        <div class="player-info">
-                            <strong>${m.nickname}</strong>
-                            <span class="role-tag role-${m.rol_preferido}">${m.rol_preferido}</span>
-                            <span style="color: #9CA3AF; font-size: 11px;">(${m.heroe || 'Sin Héroe'})</span>
-                        </div>
-                        <div>
-                            <span>Score: <strong>${m.performance_score}</strong></span> |
-                            <span style="color: #6EE7B7;">Ping: ${m.ping_ms}ms</span>
-                        </div>
-                    </div>
-                `;
-            });
-
-            // Lógica Azul
-            let logicoAzulHtml = `<h4>🧠 Auditoría Lógica de Escuadra:</h4>`;
-            if (data.equipo_azul.diagnostico_logico.roles_faltantes.length > 0) {
-                logicoAzulHtml += `<p style="color: #F87171;">⚠️ Roles ausentes: ${data.equipo_azul.diagnostico_logico.roles_faltantes.join(', ')}</p>`;
-            } else {
-                logicoAzulHtml += `<p style="color: #34D399;">✅ Escuadra balanceada con todos los roles clave.</p>`;
-            }
-            if (data.equipo_azul.counter_picks_recomendados.length > 0) {
-                logicoAzulHtml += `<h4 style="margin-top: 8px;">⚔️ Counter-Picks deducidos frente al rival:</h4>`;
-                data.equipo_azul.counter_picks_recomendados.forEach(c => {
-                    logicoAzulHtml += `<p>• Frente a <strong>${c.amenaza_rival}</strong> -> Usar <strong>${c.rol_recomendado}</strong> (${c.heroes_sugeridos.join(', ')})</p>`;
-                });
-            }
-            document.getElementById('azul-logico').innerHTML = logicoAzulHtml;
-
-            // Render Rojo
-            document.getElementById('rojo-nombre').innerText = data.equipo_rojo.nombre + " (Rojo)";
-            document.getElementById('rojo-score').innerText = "Score Promedio: " + data.equipo_rojo.score_promedio;
-            const containerRojo = document.getElementById('rojo-players');
-            containerRojo.innerHTML = "";
-            data.equipo_rojo.miembros.forEach(m => {
-                containerRojo.innerHTML += `
-                    <div class="player-row">
-                        <div class="player-info">
-                            <strong>${m.nickname}</strong>
-                            <span class="role-tag role-${m.rol_preferido}">${m.rol_preferido}</span>
-                            <span style="color: #9CA3AF; font-size: 11px;">(${m.heroe || 'Sin Héroe'})</span>
-                        </div>
-                        <div>
-                            <span>Score: <strong>${m.performance_score}</strong></span> |
-                            <span style="color: #6EE7B7;">Ping: ${m.ping_ms}ms</span>
-                        </div>
-                    </div>
-                `;
-            });
-
-            // Lógica Rojo
-            let logicoRojoHtml = `<h4>🧠 Auditoría Lógica de Escuadra:</h4>`;
-            if (data.equipo_rojo.diagnostico_logico.roles_faltantes.length > 0) {
-                logicoRojoHtml += `<p style="color: #F87171;">⚠️ Roles ausentes: ${data.equipo_rojo.diagnostico_logico.roles_faltantes.join(', ')}</p>`;
-            } else {
-                logicoRojoHtml += `<p style="color: #34D399;">✅ Escuadra balanceada con todos los roles clave.</p>`;
-            }
-            if (data.equipo_rojo.counter_picks_recomendados.length > 0) {
-                logicoRojoHtml += `<h4 style="margin-top: 8px;">⚔️ Counter-Picks deducidos frente al rival:</h4>`;
-                data.equipo_rojo.counter_picks_recomendados.forEach(c => {
-                    logicoRojoHtml += `<p>• Frente a <strong>${c.amenaza_rival}</strong> -> Usar <strong>${c.rol_recomendado}</strong> (${c.heroes_sugeridos.join(', ')})</p>`;
-                });
-            }
-            document.getElementById('rojo-logico').innerHTML = logicoRojoHtml;
-
-            // Render Tabla Pandas
-            const tbody = document.getElementById('tabla-roles-body');
-            tbody.innerHTML = "";
-            data.analitica_pandas_roles.forEach(r => {
-                tbody.innerHTML += `
-                    <tr>
-                        <td><span class="role-tag role-${r.rol_preferido}">${r.rol_preferido}</span></td>
-                        <td><strong>${r.total_jugadores}</strong></td>
-                        <td>${r.promedio_mmr}</td>
-                        <td style="color: #34D399;">${r.promedio_winrate}%</td>
-                        <td>${r.ping_promedio} ms</td>
-                    </tr>
-                `;
-            });
-        }
-
-        async function ejecutarMatchmaking() {
-            const btn = document.querySelector('.btn-action');
-            btn.innerText = "PROCESANDO PIPELINE...";
-            btn.style.opacity = "0.7";
-            await cargarDatos();
-            setTimeout(() => {
-                btn.innerText = "⚡ RE-EJECUTAR MATCHMAKING";
-                btn.style.opacity = "1";
-            }, 400);
-        }
-
-        // Carga inicial
-        cargarDatos();
-    </script>
-</body>
-</html>
-"""
-
 @app.route("/")
 def index():
-    return render_template_string(HTML_TEMPLATE)
+    return render_template("index.html")
 
-@app.route("/api/matchmaking")
+
+@app.route("/api/matchmaking", methods=["GET"])
 def api_matchmaking():
-    datos = ejecutar_pipeline_completo()
+    ping_max = request.args.get("ping_max", default=70, type=int)
+    score_min = request.args.get("score_min", default=1400.0, type=float)
+    modo = request.args.get("modo", default="role_queue", type=str)
+    datos = ejecutar_matchmaking(ping_max=ping_max, score_min=score_min, modo=modo)
+    if "error" in datos:
+        return jsonify(datos), 400
     return jsonify(datos)
 
-@app.route("/api/estadisticas")
-def api_estadisticas():
+
+@app.route("/api/evaluar-draft", methods=["POST"])
+def api_evaluar_draft():
+    """Evalúa en vivo un draft modificado o una simulación de laboratorio táctico."""
+    payload = request.get_json(force=True) or {}
+    roles_azul = payload.get("roles_azul", [])
+    roles_rojo = payload.get("roles_rojo", [])
+    df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
+    heroes_lista = df_heroes.to_dict(orient="records")
+
+    diag_azul = motor_logico.evaluar_balance_composicion(roles_azul)
+    diag_rojo = motor_logico.evaluar_balance_composicion(roles_rojo)
+    counters_azul = motor_logico.inferir_counter_pick(roles_rojo, heroes_lista)
+    counters_rojo = motor_logico.inferir_counter_pick(roles_azul, heroes_lista)
+
+    return jsonify({
+        "azul": {"diagnostico": diag_azul, "counter_picks": counters_azul[:4]},
+        "rojo": {"diagnostico": diag_rojo, "counter_picks": counters_rojo[:4]},
+    })
+
+
+@app.route("/api/simular-partida", methods=["POST"])
+def api_simular_partida():
+    """Simula el desenlace de la partida usando probabilidades de NumPy."""
+    payload = request.get_json(force=True) or {}
+    prob_azul = float(payload.get("prob_azul", 50.0))
+    miembros_azul = payload.get("miembros_azul", [])
+    miembros_rojo = payload.get("miembros_rojo", [])
+
+    gana_azul = random.random() * 100.0 <= prob_azul
+    ganador = "Dragons Vanguard (Azul)" if gana_azul else "Phoenix Legion (Rojo)"
+    equipo_ganador = miembros_azul if gana_azul else miembros_rojo
+
+    # Elegir MVP ponderado por performance_score
+    mvp = max(equipo_ganador, key=lambda x: x.get("performance_score", 0)) if equipo_ganador else {"nickname": "N/A"}
+
+    kills_ganador = int(np.random.randint(24, 42))
+    kills_perdedor = int(np.random.randint(12, max(13, kills_ganador - 4)))
+    duracion_min = int(np.random.randint(22, 39))
+    duracion_seg = int(np.random.randint(10, 59))
+
+    return jsonify({
+        "ganador": ganador,
+        "lado_ganador": "Azul" if gana_azul else "Rojo",
+        "marcador": f"{kills_ganador} - {kills_perdedor}" if gana_azul else f"{kills_perdedor} - {kills_ganador}",
+        "duracion": f"{duracion_min}m {duracion_seg:02d}s",
+        "mvp": mvp.get("nickname", "N/A"),
+        "mvp_score": mvp.get("performance_score", 0),
+    })
+
+
+@app.route("/api/jugadores", methods=["GET"])
+def api_listar_jugadores():
+    ping_max = request.args.get("ping_max", default=70, type=int)
+    score_min = request.args.get("score_min", default=1400.0, type=float)
+
     df_raw = AnaliticaPartidas.cargar_jugadores_csv(RUTA_JUGADORES)
-    tabla = AnaliticaPartidas.generar_reporte_roles(df_raw).to_dict(orient="records")
-    return jsonify(tabla)
+    enriquecidos = enriquecer_lista_jugadores(df_raw.to_dict(orient="records"))
+    ordenados = ordenar_jugadores_por_score(enriquecidos)
+
+    for j in ordenados:
+        j["elegible"] = (j["ping_ms"] <= ping_max) and (j["performance_score"] >= score_min)
+
+    return jsonify(ordenados)
+
+
+@app.route("/api/jugadores", methods=["POST"])
+def api_agregar_jugador():
+    """Registra un nuevo jugador en el dataset CSV y devuelve sus métricas calculadas."""
+    data = request.get_json(force=True) or {}
+    nickname = str(data.get("nickname", "")).strip()
+    if not nickname:
+        return jsonify({"error": "El nickname es obligatorio."}), 400
+
+    df_raw = pd.read_csv(RUTA_JUGADORES)
+    nuevo_id = f"P{len(df_raw) + 1:03d}"
+
+    nuevo_registro = {
+        "id_jugador": nuevo_id,
+        "nickname": nickname,
+        "victorias": int(data.get("victorias", 50)),
+        "derrotas": int(data.get("derrotas", 40)),
+        "kills": int(data.get("kills", 300)),
+        "deaths": int(data.get("deaths", 200)),
+        "assists": int(data.get("assists", 350)),
+        "rol_preferido": data.get("rol_preferido", "Tirador"),
+        "ping_ms": int(data.get("ping_ms", 35)),
+        "mmr_base": int(data.get("mmr_base", 1550)),
+    }
+
+    df_actualizado = pd.concat([df_raw, pd.DataFrame([nuevo_registro])], ignore_index=True)
+    df_actualizado.to_csv(RUTA_JUGADORES, index=False)
+
+    enriquecido = enriquecer_lista_jugadores([nuevo_registro])[0]
+    return jsonify({"mensaje": "Jugador registrado exitosamente.", "jugador": enriquecido}), 201
+
+
+@app.route("/api/heroes", methods=["GET"])
+def api_listar_heroes():
+    df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
+    return jsonify(df_heroes.to_dict(orient="records"))
 
 
 if __name__ == "__main__":
     puerto = int(os.environ.get("PORT", 5000))
-    print(f"\n[+] Servidor Web Iniciado exitosamente en http://localhost:{puerto}")
-    print("[+] Presiona CTRL+C para detener el servidor.\n")
+    print(f"\n[+] NEXUS ARENA Server iniciado en http://localhost:{puerto}")
     app.run(host="0.0.0.0", port=puerto, debug=False)

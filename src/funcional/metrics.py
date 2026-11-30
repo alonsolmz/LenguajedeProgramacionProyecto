@@ -119,3 +119,43 @@ def balancear_equipos_recursivo(
     else:
         # Si ambos tienen 5 jugadores, el balanceo terminó
         return equipo_a, equipo_b
+
+
+def seleccionar_lote_role_queue(
+    jugadores_ordenados: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Selecciona funcionalmente hasta 2 jugadores por cada uno de los 5 roles
+    clave (Tanque, Soporte, Tirador, Mago, Asesino/Luchador) para formar una
+    sala de 10 jugadores tácticamente completa sin mutar la lista original.
+    """
+    roles_objetivo = ("Tanque", "Soporte", "Tirador", "Mago")
+    seleccionados: List[Dict[str, Any]] = []
+    ids_usados = set()
+
+    for rol in roles_objetivo:
+        candidatos_rol = list(filter(lambda j: j["rol_preferido"] == rol, jugadores_ordenados))[:2]
+        seleccionados.extend(candidatos_rol)
+        ids_usados.update(j["id_jugador"] for j in candidatos_rol)
+
+    # Completar los cupos de daño cuerpo a cuerpo (Asesino / Luchador) hasta llegar a 10
+    faltantes = 10 - len(seleccionados)
+    if faltantes > 0:
+        melee = list(
+            filter(
+                lambda j: j["id_jugador"] not in ids_usados
+                and j["rol_preferido"] in ("Asesino", "Luchador"),
+                jugadores_ordenados,
+            )
+        )[:faltantes]
+        seleccionados.extend(melee)
+        ids_usados.update(j["id_jugador"] for j in melee)
+
+    # Fallback si aún faltan jugadores
+    faltantes = 10 - len(seleccionados)
+    if faltantes > 0:
+        extras = list(filter(lambda j: j["id_jugador"] not in ids_usados, jugadores_ordenados))[:faltantes]
+        seleccionados.extend(extras)
+
+    return ordenar_jugadores_por_score(seleccionados)
+

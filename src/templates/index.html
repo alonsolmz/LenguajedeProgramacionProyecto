@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS ARENA | Matchmaking & Tactical Engine</title>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <!-- NAVBAR SUPERIOR -->
+    <nav class="navbar">
+        <div class="brand">
+            <div class="brand-logo">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+                    <line x1="12" y1="22" x2="12" y2="15.5"></line>
+                    <polyline points="22 8.5 12 15.5 2 8.5"></polyline>
+                    <polyline points="2 15.5 12 8.5 22 15.5"></polyline>
+                    <line x1="12" y1="2" x2="12" y2="8.5"></line>
+                </svg>
+            </div>
+            <div>
+                <h1>NEXUS ARENA</h1>
+                <span class="subtitle">Competitive Matchmaking &amp; Tactical Synergy Engine</span>
+            </div>
+        </div>
+
+        <div class="nav-tabs">
+            <button class="nav-tab active" data-tab="arena" onclick="cambiarVista('arena')">⚔️ Arena Matchmaker</button>
+            <button class="nav-tab" data-tab="jugadores" onclick="cambiarVista('jugadores')">👥 Pool de Jugadores</button>
+            <button class="nav-tab" data-tab="laboratorio" onclick="cambiarVista('laboratorio')">🧠 Laboratorio Táctico</button>
+            <button class="nav-tab" data-tab="analitica" onclick="cambiarVista('analitica')">📊 Analítica Global</button>
+        </div>
+
+        <div class="server-status">
+            <span class="pulse-dot"></span>
+            <span id="status-pool-count">50 Jugadores en Pool</span>
+        </div>
+    </nav>
+
+    <main class="container">
+        <!-- ===============================================================
+             VISTA 1: ARENA MATCHMAKER
+             =============================================================== -->
+        <section id="vista-arena" class="view-section active">
+            <!-- Barra de controles interactivos -->
+            <div class="controls-bar">
+                <div class="control-group">
+                    <label for="select-modo">Modo de Emparejamiento</label>
+                    <select id="select-modo" onchange="buscarPartida()">
+                        <option value="role_queue" selected>Role Queue (Equipos Balanceados por Rol)</option>
+                        <option value="top10">Top 10 Competitivo (Mayor Score)</option>
+                        <option value="aleatorio">Aleatorio Balanceado (Muestra Dinámica)</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label>Ping Máximo: <strong id="lbl-ping">70 ms</strong></label>
+                    <input type="range" id="slider-ping" min="35" max="220" step="5" value="70" oninput="actualizarLabelsFiltros()" onchange="buscarPartida()">
+                </div>
+
+                <div class="control-group">
+                    <label>Score Mínimo: <strong id="lbl-score">1400 pts</strong></label>
+                    <input type="range" id="slider-score" min="1200" max="1850" step="25" value="1400" oninput="actualizarLabelsFiltros()" onchange="buscarPartida()">
+                </div>
+
+                <div class="control-actions">
+                    <button class="btn btn-primary" onclick="buscarPartida()">⚡ Buscar Partida</button>
+                    <button class="btn btn-accent" onclick="simularPartida()">🎮 Simular Resultado</button>
+                </div>
+            </div>
+
+            <!-- Tarjetas KPI -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">ID de Sala Activa</span>
+                    <div class="stat-value" id="val-match-id">NX-0000</div>
+                    <span class="stat-sub">Emparejamiento 5 vs 5</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Disparidad de Habilidad</span>
+                    <div class="stat-value" id="val-disparidad">0.00 pts</div>
+                    <span class="stat-sub">Diferencia neta de escuadras</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Índice de Equidad</span>
+                    <div class="stat-value text-green" id="val-equidad">99.9%</div>
+                    <span class="stat-sub" id="val-calificacion">Calificación: EXCELENTE</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Jugadores Elegibles</span>
+                    <div class="stat-value text-cyan" id="val-cola">47 / 50</div>
+                    <span class="stat-sub" id="val-descartados">3 filtrados por ping/score</span>
+                </div>
+            </div>
+
+            <!-- Barra de Probabilidad de Victoria -->
+            <div class="win-prob-box">
+                <div class="win-prob-labels">
+                    <span class="blue-text">Dragons Vanguard <strong id="prob-azul-txt">50.0%</strong></span>
+                    <span class="prob-title">PROBABILIDAD DE VICTORIA ESTIMADA</span>
+                    <span class="red-text"><strong id="prob-rojo-txt">50.0%</strong> Phoenix Legion</span>
+                </div>
+                <div class="win-prob-bar">
+                    <div class="prob-fill-blue" id="prob-bar-azul" style="width: 50%;"></div>
+                    <div class="prob-fill-red" id="prob-bar-rojo" style="width: 50%;"></div>
+                </div>
+            </div>
+
+            <!-- Resultado de simulación (oculto por defecto) -->
+            <div id="resultado-simulacion" class="sim-banner hidden"></div>
+
+            <!-- Escuadras 5v5 -->
+            <div class="match-container">
+                <!-- EQUIPO AZUL -->
+                <div class="team-card blue">
+                    <div class="team-header">
+                        <div>
+                            <h2 id="azul-nombre">Dragons Vanguard</h2>
+                            <span class="team-side blue-text">LADO AZUL</span>
+                        </div>
+                        <span class="team-score blue-badge" id="azul-score">Score: 0</span>
+                    </div>
+                    <div class="players-list" id="azul-players"></div>
+                    <div class="logic-panel" id="azul-logico"></div>
+                </div>
+
+                <!-- EQUIPO ROJO -->
+                <div class="team-card red">
+                    <div class="team-header">
+                        <div>
+                            <h2 id="rojo-nombre">Phoenix Legion</h2>
+                            <span class="team-side red-text">LADO ROJO</span>
+                        </div>
+                        <span class="team-score red-badge" id="rojo-score">Score: 0</span>
+                    </div>
+                    <div class="players-list" id="rojo-players"></div>
+                    <div class="logic-panel" id="rojo-logico"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 2: POOL DE JUGADORES Y REGISTRO
+             =============================================================== -->
+        <section id="vista-jugadores" class="view-section">
+            <div class="section-toolbar">
+                <div class="search-box">
+                    <input type="text" id="input-buscar-jugador" placeholder="🔍 Buscar jugador por nickname..." oninput="filtrarTablaJugadores()">
+                </div>
+                <div class="role-filters" id="filtros-rol-pool">
+                    <button class="filter-btn active" onclick="setFiltroRol('Todos', this)">Todos</button>
+                    <button class="filter-btn" onclick="setFiltroRol('Asesino', this)">Asesino</button>
+                    <button class="filter-btn" onclick="setFiltroRol('Tanque', this)">Tanque</button>
+                    <button class="filter-btn" onclick="setFiltroRol('Soporte', this)">Soporte</button>
+                    <button class="filter-btn" onclick="setFiltroRol('Tirador', this)">Tirador</button>
+                    <button class="filter-btn" onclick="setFiltroRol('Mago', this)">Mago</button>
+                    <button class="filter-btn" onclick="setFiltroRol('Luchador', this)">Luchador</button>
+                </div>
+                <button class="btn btn-primary" onclick="abrirModalJugador()">+ Registrar Jugador</button>
+            </div>
+
+            <div class="panel-box">
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Jugador</th>
+                                <th>Rol</th>
+                                <th>MMR Base</th>
+                                <th>KDA</th>
+                                <th>Winrate</th>
+                                <th>Ping</th>
+                                <th>Performance Score</th>
+                                <th>Estado en Cola</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-jugadores"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 3: LABORATORIO TÁCTICO & ENCICLOPEDIA DE HÉROES
+             =============================================================== -->
+        <section id="vista-laboratorio" class="view-section">
+            <div class="lab-grid">
+                <!-- Constructor de Draft Rival -->
+                <div class="panel-box">
+                    <div class="panel-header-flex">
+                        <div>
+                            <h3>🛠️ Simulador de Draft Rival</h3>
+                            <p class="muted-text">Selecciona hasta 5 roles enemigos para calcular las mejores contramedidas y sinergias.</p>
+                        </div>
+                        <button class="btn btn-outline" onclick="limpiarDraftLab()">Limpiar Draft</button>
+                    </div>
+
+                    <div class="lab-role-buttons">
+                        <button class="btn-role-add role-Tanque" onclick="agregarRolLab('Tanque')">+ Tanque</button>
+                        <button class="btn-role-add role-Soporte" onclick="agregarRolLab('Soporte')">+ Soporte</button>
+                        <button class="btn-role-add role-Tirador" onclick="agregarRolLab('Tirador')">+ Tirador</button>
+                        <button class="btn-role-add role-Mago" onclick="agregarRolLab('Mago')">+ Mago</button>
+                        <button class="btn-role-add role-Asesino" onclick="agregarRolLab('Asesino')">+ Asesino</button>
+                        <button class="btn-role-add role-Luchador" onclick="agregarRolLab('Luchador')">+ Luchador</button>
+                    </div>
+
+                    <div class="lab-slots" id="lab-rival-slots">
+                        <span class="empty-slot">Haz clic en los roles de arriba para armar la escuadra rival (0/5)</span>
+                    </div>
+
+                    <div class="lab-diagnosis" id="lab-diagnosis-result">
+                        <h4>Diagnóstico Táctico en Tiempo Real</h4>
+                        <p class="muted-text">Agrega al menos un rol rival para deducir alertas de composición y counter-picks recomendados.</p>
+                    </div>
+                </div>
+
+                <!-- Enciclopedia de Campeones -->
+                <div class="panel-box">
+                    <h3>📖 Catálogo de Héroes y Arquetipos</h3>
+                    <p class="muted-text" style="margin-bottom: 14px;">Base de conocimiento de enfrentamientos y roles disponibles en el servidor.</p>
+                    <div class="heroes-grid" id="heroes-catalog-grid"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===============================================================
+             VISTA 4: ANALÍTICA GLOBAL Y GRÁFICOS
+             =============================================================== -->
+        <section id="vista-analitica" class="view-section">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">Media de Score Global</span>
+                    <div class="stat-value" id="ana-media">0</div>
+                    <span class="stat-sub">Mediana: <span id="ana-mediana">0</span></span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Desviación Estándar</span>
+                    <div class="stat-value text-cyan" id="ana-std">0</div>
+                    <span class="stat-sub">Varianza: <span id="ana-var">0</span></span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Rango Intercuartílico</span>
+                    <div class="stat-value" id="ana-percentiles">0 - 0</div>
+                    <span class="stat-sub">Percentil 25% a 75%</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Extremos de Score</span>
+                    <div class="stat-value text-green" id="ana-extremos">0 / 0</div>
+                    <span class="stat-sub">Mínimo / Máximo elegible</span>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <div class="panel-box">
+                    <h3>Rendimiento y Winrate Promedio por Rol</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="chart-roles"></canvas>
+                    </div>
+                </div>
+                <div class="panel-box">
+                    <h3>Distribución de Performance Score en Cola</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="chart-histograma"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-box" style="margin-top: 24px;">
+                <h3>Resumen Consolidado por Rol</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Rol</th>
+                                <th>Total Jugadores</th>
+                                <th>MMR Promedio</th>
+                                <th>Winrate Promedio</th>
+                                <th>Latencia Media</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-roles-analitica"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL PARA REGISTRAR NUEVO JUGADOR -->
+    <div id="modal-jugador" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Registrar Nuevo Jugador en Cola</h3>
+                <button class="btn-close" onclick="cerrarModalJugador()">✕</button>
+            </div>
+            <form id="form-nuevo-jugador" onsubmit="guardarNuevoJugador(event)">
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label>Nickname *</label>
+                        <input type="text" id="new-nick" required placeholder="Ej. FakerPE">
+                    </div>
+                    <div class="form-field">
+                        <label>Rol Preferido</label>
+                        <select id="new-rol">
+                            <option value="Asesino">Asesino</option>
+                            <option value="Tanque">Tanque</option>
+                            <option value="Soporte">Soporte</option>
+                            <option value="Tirador" selected>Tirador</option>
+                            <option value="Mago">Mago</option>
+                            <option value="Luchador">Luchador</option>
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label>MMR Base</label>
+                        <input type="number" id="new-mmr" value="1650" min="800" max="3000" required>
+                    </div>
+                    <div class="form-field">
+                        <label>Ping (ms)</label>
+                        <input type="number" id="new-ping" value="28" min="5" max="300" required>
+                    </div>
+                    <div class="form-field">
+                        <label>Victorias</label>
+                        <input type="number" id="new-wins" value="120" min="0" required>
+                    </div>
+                    <div class="form-field">
+                        <label>Derrotas</label>
+                        <input type="number" id="new-losses" value="75" min="0" required>
+                    </div>
+                    <div class="form-field">
+                        <label>Kills Totales</label>
+                        <input type="number" id="new-kills" value="890" min="0" required>
+                    </div>
+                    <div class="form-field">
+                        <label>Deaths Totales</label>
+                        <input type="number" id="new-deaths" value="320" min="0" required>
+                    </div>
+                    <div class="form-field">
+                        <label>Assists Totales</label>
+                        <input type="number" id="new-assists" value="540" min="0" required>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-outline" onclick="cerrarModalJugador()">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar y Encolar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICACIONES -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
