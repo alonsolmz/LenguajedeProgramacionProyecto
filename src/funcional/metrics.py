@@ -8,10 +8,9 @@ Demuestra:
 - Recursión funcional
 """
 from functools import reduce
-from typing import List, Dict, Any, Callable
+from typing import List, Dict, Any, Callable, Optional, Tuple
 
 
-# 1. Funciones puras elementales
 def calcular_kda(kills: int, deaths: int, assists: int) -> float:
     """Calcula el ratio KDA de manera determinista y pura."""
     muertes_reales = max(1, deaths)
@@ -29,24 +28,23 @@ def calcular_performance_score(jugador: Dict[str, Any]) -> float:
     Función pura que combina métricas ponderadas:
     Score = MMR + (KDA * 25) + (Winrate * 100) - (Ping * 0.5)
     """
-    kda = calcular_kda(jugador["kills"], jugador["deaths"], jugador["assists"])
-    winrate = calcular_winrate(jugador["victorias"], jugador["derrotas"])
+    kda = calcular_kda(int(jugador["kills"]), int(jugador["deaths"]), int(jugador["assists"]))
+    winrate = calcular_winrate(int(jugador["victorias"]), int(jugador["derrotas"]))
     score = (
-        jugador["mmr_base"]
+        float(jugador["mmr_base"])
         + (kda * 25.0)
         + (winrate * 100.0)
-        - (jugador["ping_ms"] * 0.5)
+        - (float(jugador["ping_ms"]) * 0.5)
     )
     return round(score, 2)
 
 
-# 2. Funciones de orden superior y transformaciones inmutables
 def enriquecer_jugador(jugador: Dict[str, Any]) -> Dict[str, Any]:
     """Crea una NUEVA copia del diccionario con métricas funcionales añadidas."""
     return {
         **jugador,
-        "kda": calcular_kda(jugador["kills"], jugador["deaths"], jugador["assists"]),
-        "winrate": calcular_winrate(jugador["victorias"], jugador["derrotas"]),
+        "kda": calcular_kda(int(jugador["kills"]), int(jugador["deaths"]), int(jugador["assists"])),
+        "winrate": calcular_winrate(int(jugador["victorias"]), int(jugador["derrotas"])),
         "performance_score": calcular_performance_score(jugador),
     }
 
@@ -86,48 +84,43 @@ def calcular_promedio_metrica(
     return round(suma_total / len(jugadores), 2)
 
 
-# 3. Recursión funcional: Emparejamiento por balanceo de Score
 def balancear_equipos_recursivo(
     jugadores_ordenados: List[Dict[str, Any]],
-    equipo_a: List[Dict[str, Any]] = None,
-    equipo_b: List[Dict[str, Any]] = None,
-) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    equipo_a: Optional[List[Dict[str, Any]]] = None,
+    equipo_b: Optional[List[Dict[str, Any]]] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     Algoritmo funcional recursivo que reparte jugadores ordenados
     alternando el envío al equipo con menor score acumulado para minimizar la disparidad.
     No muta listas previas; construye nuevas tuplas en cada llamada recursiva.
     """
-    if equipo_a is None:
-        equipo_a = []
-    if equipo_b is None:
-        equipo_b = []
+    lista_a = [] if equipo_a is None else list(equipo_a)
+    lista_b = [] if equipo_b is None else list(equipo_b)
 
     if not jugadores_ordenados:
-        return equipo_a, equipo_b
+        return lista_a, lista_b
 
     siguiente = jugadores_ordenados[0]
     resto = jugadores_ordenados[1:]
 
-    score_a = sum(j["performance_score"] for j in equipo_a)
-    score_b = sum(j["performance_score"] for j in equipo_b)
+    score_a = sum(j["performance_score"] for j in lista_a)
+    score_b = sum(j["performance_score"] for j in lista_b)
 
     # Heurística voraz funcional: agregar al equipo con menor score o menor cantidad si empate
-    if len(equipo_a) < 5 and (score_a <= score_b or len(equipo_b) >= 5):
-        return balancear_equipos_recursivo(resto, equipo_a + [siguiente], equipo_b)
-    elif len(equipo_b) < 5:
-        return balancear_equipos_recursivo(resto, equipo_a, equipo_b + [siguiente])
+    if len(lista_a) < 5 and (score_a <= score_b or len(lista_b) >= 5):
+        return balancear_equipos_recursivo(resto, lista_a + [siguiente], lista_b)
+    elif len(lista_b) < 5:
+        return balancear_equipos_recursivo(resto, lista_a, lista_b + [siguiente])
     else:
-        # Si ambos tienen 5 jugadores, el balanceo terminó
-        return equipo_a, equipo_b
+        return lista_a, lista_b
 
 
 def seleccionar_lote_role_queue(
     jugadores_ordenados: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
     """
-    Selecciona funcionalmente hasta 2 jugadores por cada uno de los 5 roles
-    clave (Tanque, Soporte, Tirador, Mago, Asesino/Luchador) para formar una
-    sala de 10 jugadores tácticamente completa sin mutar la lista original.
+    Selecciona funcionalmente hasta 2 jugadores por cada uno de los roles
+    clave para formar una sala de 10 jugadores tácticamente completa.
     """
     roles_objetivo = ("Tanque", "Soporte", "Tirador", "Mago")
     seleccionados: List[Dict[str, Any]] = []
@@ -138,7 +131,6 @@ def seleccionar_lote_role_queue(
         seleccionados.extend(candidatos_rol)
         ids_usados.update(j["id_jugador"] for j in candidatos_rol)
 
-    # Completar los cupos de daño cuerpo a cuerpo (Asesino / Luchador) hasta llegar a 10
     faltantes = 10 - len(seleccionados)
     if faltantes > 0:
         melee = list(
@@ -151,11 +143,9 @@ def seleccionar_lote_role_queue(
         seleccionados.extend(melee)
         ids_usados.update(j["id_jugador"] for j in melee)
 
-    # Fallback si aún faltan jugadores
     faltantes = 10 - len(seleccionados)
     if faltantes > 0:
         extras = list(filter(lambda j: j["id_jugador"] not in ids_usados, jugadores_ordenados))[:faltantes]
         seleccionados.extend(extras)
 
     return ordenar_jugadores_por_score(seleccionados)
-

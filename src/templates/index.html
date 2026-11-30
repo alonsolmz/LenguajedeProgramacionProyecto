@@ -3,13 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEXUS ARENA | Matchmaking & Tactical Engine</title>
+    <title>NEXUS ARENA | Matchmaking &amp; Tactical Engine</title>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
 <body>
-    <!-- NAVBAR SUPERIOR -->
     <nav class="navbar">
         <div class="brand">
             <div class="brand-logo">
@@ -28,10 +27,10 @@
         </div>
 
         <div class="nav-tabs">
-            <button class="nav-tab active" data-tab="arena" onclick="cambiarVista('arena')">⚔️ Arena Matchmaker</button>
-            <button class="nav-tab" data-tab="jugadores" onclick="cambiarVista('jugadores')">👥 Pool de Jugadores</button>
-            <button class="nav-tab" data-tab="laboratorio" onclick="cambiarVista('laboratorio')">🧠 Laboratorio Táctico</button>
-            <button class="nav-tab" data-tab="analitica" onclick="cambiarVista('analitica')">📊 Analítica Global</button>
+            <button type="button" class="nav-tab active" data-tab="arena" id="tab-btn-arena">⚔️ Arena Matchmaker</button>
+            <button type="button" class="nav-tab" data-tab="jugadores" id="tab-btn-jugadores">👥 Pool de Jugadores</button>
+            <button type="button" class="nav-tab" data-tab="laboratorio" id="tab-btn-laboratorio">🧠 Laboratorio Táctico</button>
+            <button type="button" class="nav-tab" data-tab="analitica" id="tab-btn-analitica">📊 Analítica Global</button>
         </div>
 
         <div class="server-status">
@@ -41,15 +40,12 @@
     </nav>
 
     <main class="container">
-        <!-- ===============================================================
-             VISTA 1: ARENA MATCHMAKER
-             =============================================================== -->
+        <!-- VISTA 1: ARENA MATCHMAKER -->
         <section id="vista-arena" class="view-section active">
-            <!-- Barra de controles interactivos -->
             <div class="controls-bar">
                 <div class="control-group">
                     <label for="select-modo">Modo de Emparejamiento</label>
-                    <select id="select-modo" onchange="buscarPartida()">
+                    <select id="select-modo">
                         <option value="role_queue" selected>Role Queue (Equipos Balanceados por Rol)</option>
                         <option value="top10">Top 10 Competitivo (Mayor Score)</option>
                         <option value="aleatorio">Aleatorio Balanceado (Muestra Dinámica)</option>
@@ -57,22 +53,21 @@
                 </div>
 
                 <div class="control-group">
-                    <label>Ping Máximo: <strong id="lbl-ping">70 ms</strong></label>
-                    <input type="range" id="slider-ping" min="35" max="220" step="5" value="70" oninput="actualizarLabelsFiltros()" onchange="buscarPartida()">
+                    <label for="slider-ping">Ping Máximo: <strong id="lbl-ping">70 ms</strong></label>
+                    <input type="range" id="slider-ping" min="35" max="220" step="5" value="70">
                 </div>
 
                 <div class="control-group">
-                    <label>Score Mínimo: <strong id="lbl-score">1400 pts</strong></label>
-                    <input type="range" id="slider-score" min="1200" max="1850" step="25" value="1400" oninput="actualizarLabelsFiltros()" onchange="buscarPartida()">
+                    <label for="slider-score">Score Mínimo: <strong id="lbl-score">1400 pts</strong></label>
+                    <input type="range" id="slider-score" min="1200" max="1850" step="25" value="1400">
                 </div>
 
                 <div class="control-actions">
-                    <button class="btn btn-primary" onclick="buscarPartida()">⚡ Buscar Partida</button>
-                    <button class="btn btn-accent" onclick="simularPartida()">🎮 Simular Resultado</button>
+                    <button type="button" class="btn btn-primary" id="btn-buscar-partida">⚡ Buscar Partida</button>
+                    <button type="button" class="btn btn-accent" id="btn-simular-partida">🎮 Simular Resultado</button>
                 </div>
             </div>
 
-            <!-- Tarjetas KPI -->
             <div class="stats-grid">
                 <div class="stat-card">
                     <span class="stat-label">ID de Sala Activa</span>
@@ -96,7 +91,6 @@
                 </div>
             </div>
 
-            <!-- Barra de Probabilidad de Victoria -->
             <div class="win-prob-box">
                 <div class="win-prob-labels">
                     <span class="blue-text">Dragons Vanguard <strong id="prob-azul-txt">50.0%</strong></span>
@@ -109,12 +103,9 @@
                 </div>
             </div>
 
-            <!-- Resultado de simulación (oculto por defecto) -->
             <div id="resultado-simulacion" class="sim-banner hidden"></div>
 
-            <!-- Escuadras 5v5 -->
             <div class="match-container">
-                <!-- EQUIPO AZUL -->
                 <div class="team-card blue">
                     <div class="team-header">
                         <div>
@@ -127,7 +118,6 @@
                     <div class="logic-panel" id="azul-logico"></div>
                 </div>
 
-                <!-- EQUIPO ROJO -->
                 <div class="team-card red">
                     <div class="team-header">
                         <div>
@@ -142,24 +132,22 @@
             </div>
         </section>
 
-        <!-- ===============================================================
-             VISTA 2: POOL DE JUGADORES Y REGISTRO
-             =============================================================== -->
+        <!-- VISTA 2: POOL DE JUGADORES -->
         <section id="vista-jugadores" class="view-section">
             <div class="section-toolbar">
                 <div class="search-box">
-                    <input type="text" id="input-buscar-jugador" placeholder="🔍 Buscar jugador por nickname..." oninput="filtrarTablaJugadores()">
+                    <input type="text" id="input-buscar-jugador" placeholder="🔍 Buscar jugador por nickname...">
                 </div>
                 <div class="role-filters" id="filtros-rol-pool">
-                    <button class="filter-btn active" onclick="setFiltroRol('Todos', this)">Todos</button>
-                    <button class="filter-btn" onclick="setFiltroRol('Asesino', this)">Asesino</button>
-                    <button class="filter-btn" onclick="setFiltroRol('Tanque', this)">Tanque</button>
-                    <button class="filter-btn" onclick="setFiltroRol('Soporte', this)">Soporte</button>
-                    <button class="filter-btn" onclick="setFiltroRol('Tirador', this)">Tirador</button>
-                    <button class="filter-btn" onclick="setFiltroRol('Mago', this)">Mago</button>
-                    <button class="filter-btn" onclick="setFiltroRol('Luchador', this)">Luchador</button>
+                    <button type="button" class="filter-btn active" data-rol="Todos">Todos</button>
+                    <button type="button" class="filter-btn" data-rol="Asesino">Asesino</button>
+                    <button type="button" class="filter-btn" data-rol="Tanque">Tanque</button>
+                    <button type="button" class="filter-btn" data-rol="Soporte">Soporte</button>
+                    <button type="button" class="filter-btn" data-rol="Tirador">Tirador</button>
+                    <button type="button" class="filter-btn" data-rol="Mago">Mago</button>
+                    <button type="button" class="filter-btn" data-rol="Luchador">Luchador</button>
                 </div>
-                <button class="btn btn-primary" onclick="abrirModalJugador()">+ Registrar Jugador</button>
+                <button type="button" class="btn btn-primary" id="btn-abrir-modal-jugador">+ Registrar Jugador</button>
             </div>
 
             <div class="panel-box">
@@ -184,28 +172,25 @@
             </div>
         </section>
 
-        <!-- ===============================================================
-             VISTA 3: LABORATORIO TÁCTICO & ENCICLOPEDIA DE HÉROES
-             =============================================================== -->
+        <!-- VISTA 3: LABORATORIO TÁCTICO -->
         <section id="vista-laboratorio" class="view-section">
             <div class="lab-grid">
-                <!-- Constructor de Draft Rival -->
                 <div class="panel-box">
                     <div class="panel-header-flex">
                         <div>
                             <h3>🛠️ Simulador de Draft Rival</h3>
                             <p class="muted-text">Selecciona hasta 5 roles enemigos para calcular las mejores contramedidas y sinergias.</p>
                         </div>
-                        <button class="btn btn-outline" onclick="limpiarDraftLab()">Limpiar Draft</button>
+                        <button type="button" class="btn btn-outline" id="btn-limpiar-draft-lab">Limpiar Draft</button>
                     </div>
 
-                    <div class="lab-role-buttons">
-                        <button class="btn-role-add role-Tanque" onclick="agregarRolLab('Tanque')">+ Tanque</button>
-                        <button class="btn-role-add role-Soporte" onclick="agregarRolLab('Soporte')">+ Soporte</button>
-                        <button class="btn-role-add role-Tirador" onclick="agregarRolLab('Tirador')">+ Tirador</button>
-                        <button class="btn-role-add role-Mago" onclick="agregarRolLab('Mago')">+ Mago</button>
-                        <button class="btn-role-add role-Asesino" onclick="agregarRolLab('Asesino')">+ Asesino</button>
-                        <button class="btn-role-add role-Luchador" onclick="agregarRolLab('Luchador')">+ Luchador</button>
+                    <div class="lab-role-buttons" id="lab-role-selector-btns">
+                        <button type="button" class="btn-role-add role-Tanque" data-rol="Tanque">+ Tanque</button>
+                        <button type="button" class="btn-role-add role-Soporte" data-rol="Soporte">+ Soporte</button>
+                        <button type="button" class="btn-role-add role-Tirador" data-rol="Tirador">+ Tirador</button>
+                        <button type="button" class="btn-role-add role-Mago" data-rol="Mago">+ Mago</button>
+                        <button type="button" class="btn-role-add role-Asesino" data-rol="Asesino">+ Asesino</button>
+                        <button type="button" class="btn-role-add role-Luchador" data-rol="Luchador">+ Luchador</button>
                     </div>
 
                     <div class="lab-slots" id="lab-rival-slots">
@@ -218,7 +203,6 @@
                     </div>
                 </div>
 
-                <!-- Enciclopedia de Campeones -->
                 <div class="panel-box">
                     <h3>📖 Catálogo de Héroes y Arquetipos</h3>
                     <p class="muted-text" style="margin-bottom: 14px;">Base de conocimiento de enfrentamientos y roles disponibles en el servidor.</p>
@@ -227,9 +211,7 @@
             </div>
         </section>
 
-        <!-- ===============================================================
-             VISTA 4: ANALÍTICA GLOBAL Y GRÁFICOS
-             =============================================================== -->
+        <!-- VISTA 4: ANALÍTICA GLOBAL -->
         <section id="vista-analitica" class="view-section">
             <div class="stats-grid">
                 <div class="stat-card">
@@ -294,16 +276,16 @@
         <div class="modal-card">
             <div class="modal-header">
                 <h3>Registrar Nuevo Jugador en Cola</h3>
-                <button class="btn-close" onclick="cerrarModalJugador()">✕</button>
+                <button type="button" class="btn-close" id="btn-cerrar-modal-jugador">✕</button>
             </div>
-            <form id="form-nuevo-jugador" onsubmit="guardarNuevoJugador(event)">
+            <form id="form-nuevo-jugador">
                 <div class="form-grid">
                     <div class="form-field">
-                        <label>Nickname *</label>
-                        <input type="text" id="new-nick" required placeholder="Ej. FakerPE">
+                        <label for="new-nick">Nickname *</label>
+                        <input type="text" id="new-nick" required placeholder="Ej. FakerPE" maxlength="24">
                     </div>
                     <div class="form-field">
-                        <label>Rol Preferido</label>
+                        <label for="new-rol">Rol Preferido</label>
                         <select id="new-rol">
                             <option value="Asesino">Asesino</option>
                             <option value="Tanque">Tanque</option>
@@ -314,43 +296,42 @@
                         </select>
                     </div>
                     <div class="form-field">
-                        <label>MMR Base</label>
+                        <label for="new-mmr">MMR Base</label>
                         <input type="number" id="new-mmr" value="1650" min="800" max="3000" required>
                     </div>
                     <div class="form-field">
-                        <label>Ping (ms)</label>
+                        <label for="new-ping">Ping (ms)</label>
                         <input type="number" id="new-ping" value="28" min="5" max="300" required>
                     </div>
                     <div class="form-field">
-                        <label>Victorias</label>
+                        <label for="new-wins">Victorias</label>
                         <input type="number" id="new-wins" value="120" min="0" required>
                     </div>
                     <div class="form-field">
-                        <label>Derrotas</label>
+                        <label for="new-losses">Derrotas</label>
                         <input type="number" id="new-losses" value="75" min="0" required>
                     </div>
                     <div class="form-field">
-                        <label>Kills Totales</label>
+                        <label for="new-kills">Kills Totales</label>
                         <input type="number" id="new-kills" value="890" min="0" required>
                     </div>
                     <div class="form-field">
-                        <label>Deaths Totales</label>
+                        <label for="new-deaths">Deaths Totales</label>
                         <input type="number" id="new-deaths" value="320" min="0" required>
                     </div>
                     <div class="form-field">
-                        <label>Assists Totales</label>
+                        <label for="new-assists">Assists Totales</label>
                         <input type="number" id="new-assists" value="540" min="0" required>
                     </div>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="cerrarModalJugador()">Cancelar</button>
+                    <button type="button" class="btn btn-outline" id="btn-cancelar-modal-jugador">Cancelar</button>
                     <button type="submit" class="btn btn-primary">Guardar y Encolar</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- TOAST NOTIFICACIONES -->
     <div id="toast-container" class="toast-container"></div>
 
     <script src="{{ url_for('static', filename='app.js') }}"></script>

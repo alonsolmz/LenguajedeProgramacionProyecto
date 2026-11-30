@@ -4,7 +4,9 @@ Expone la API REST y sirve la aplicación web interactiva.
 """
 import os
 import sys
-import random
+import secrets
+import re
+from typing import Tuple, List, Dict, Any
 import numpy as np
 import pandas as pd
 from flask import Flask, jsonify, request, render_template
@@ -33,26 +35,29 @@ RUTA_JUGADORES = os.path.join(BASE_DIR, "data", "jugadores.csv")
 RUTA_HEROES = os.path.join(BASE_DIR, "data", "heroes.csv")
 
 motor_logico = MotorInferenciaLogica()
+crypto_gen = secrets.SystemRandom()
 
 
-def _construir_equipo(nombre: str, lado: str, roster: list, dict_heroes: dict) -> Equipo:
+def _construir_equipo(nombre: str, lado: str, roster: List[Dict[str, Any]], dict_heroes: Dict[str, Heroe]) -> Equipo:
     equipo = Equipo(nombre_equipo=nombre, lado=lado)
     for d in roster:
         j = Jugador(
-            d["id_jugador"], d["nickname"], int(d["victorias"]), int(d["derrotas"]),
-            int(d["kills"]), int(d["deaths"]), int(d["assists"]), d["rol_preferido"],
+            str(d["id_jugador"]), str(d["nickname"]), int(d["victorias"]), int(d["derrotas"]),
+            int(d["kills"]), int(d["deaths"]), int(d["assists"]), str(d["rol_preferido"]),
             int(d["ping_ms"]), int(d["mmr_base"])
         )
         j.performance_score = float(d["performance_score"])
-        h_match = next((h for h in dict_heroes.values() if h.rol == j.rol_preferido), None)
+        h_match = dict_heroes.get(j.rol_preferido)
+        if not h_match:
+            h_match = next((h for h in dict_heroes.values() if h.rol == j.rol_preferido), None)
         if h_match:
             j.asignar_heroe(h_match)
         equipo.agregar_miembro(j)
     return equipo
 
 
-def _calcular_probabilidad_victoria(score_a: float, score_b: float, bal_a: bool, bal_b: bool) -> tuple[float, float]:
-    """Calcula probabilidad logística con NumPy considerando score y bono táctico de balance."""
+def _calcular_probabilidad_victoria(score_a: float, score_b: float, bal_a: bool, bal_b: bool) -> Tuple[float, float]:
+    """Calcula probabilidad logística considerando score y bono táctico de balance."""
     bonus_a = 18.0 if bal_a else 0.0
     bonus_b = 18.0 if bal_b else 0.0
     diff = (score_a + bonus_a) - (score_b + bonus_b)
@@ -62,7 +67,7 @@ def _calcular_probabilidad_victoria(score_a: float, score_b: float, bal_a: bool,
     return prob_a, prob_b
 
 
-def ejecutar_matchmaking(ping_max: int = 70, score_min: float = 1400.0, modo: str = "role_queue"):
+def ejecutar_matchmaking(ping_max: int = 70, score_min: float = 1400.0, modo: str = "role_queue") -> Dict[str, Any]:
     df_raw = AnaliticaPartidas.cargar_jugadores_csv(RUTA_JUGADORES)
     df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
     jugadores_raw = df_raw.to_dict(orient="records")
@@ -76,12 +81,12 @@ def ejecutar_matchmaking(ping_max: int = 70, score_min: float = 1400.0, modo: st
     jugadores_ordenados = ordenar_jugadores_por_score(jugadores_elegibles)
 
     if len(jugadores_ordenados) < 10:
-        return {"error": f"Solo hay {len(jugadores_ordenados)} jugadores elegibles con estos filtros. Se necesitan al menos 10 para armar una partida 5v5."}
+        return {"error": f"Solo hay {len(jugadores_ordenados)} jugadores elegibles. Se requieren al menos 10 para una partida 5v5."}
 
     if modo == "role_queue":
         lote_10 = seleccionar_lote_role_queue(jugadores_ordenados)
     elif modo == "aleatorio":
-        muestra = random.sample(jugadores_ordenados, 10)
+        muestra = crypto_gen.sample(jugadores_ordenados, 10)
         lote_10 = ordenar_jugadores_por_score(muestra)
     else:
         lote_10 = jugadores_ordenados[:10]
@@ -94,7 +99,7 @@ def ejecutar_matchmaking(ping_max: int = 70, score_min: float = 1400.0, modo: st
     dict_heroes = {h["nombre"]: Heroe(**h) for h in heroes_lista}
     equipo_azul = _construir_equipo("Dragons Vanguard", "Azul", roster_a, dict_heroes)
     equipo_rojo = _construir_equipo("Phoenix Legion", "Rojo", roster_b, dict_heroes)
-    partida_id = f"NX-{random.randint(1000, 9999)}"
+    partida_id = f"NX-{crypto_gen.randint(1000, 9999)}"
     partida = Partida(partida_id, equipo_azul, equipo_rojo)
 
     # 3. Motor Lógico
@@ -114,7 +119,6 @@ def ejecutar_matchmaking(ping_max: int = 70, score_min: float = 1400.0, modo: st
         prom_a, prom_b, diag_azul["es_balanceado"], diag_rojo["es_balanceado"]
     )
 
-    # Distribución por rangos de score para gráfico (NumPy histogram)
     all_scores = np.array([j["performance_score"] for j in jugadores_enriquecidos])
     counts, bin_edges = np.histogram(all_scores, bins=6)
     histograma = [
@@ -170,118 +174,133 @@ def index():
 
 @app.route("/api/matchmaking", methods=["GET"])
 def api_matchmaking():
-    ping_max = request.args.get("ping_max", default=70, type=int)
-    score_min = request.args.get("score_min", default=1400.0, type=float)
-    modo = request.args.get("modo", default="role_queue", type=str)
-    datos = ejecutar_matchmaking(ping_max=ping_max, score_min=score_min, modo=modo)
-    if "error" in datos:
-        return jsonify(datos), 400
-    return jsonify(datos)
+    try:
+        ping_max = request.args.get("ping_max", default=70, type=int)
+        score_min = request.args.get("score_min", default=1400.0, type=float)
+        modo = request.args.get("modo", default="role_queue", type=str)
+        datos = ejecutar_matchmaking(ping_max=ping_max, score_min=score_min, modo=modo)
+        if "error" in datos:
+            return jsonify(datos), 400
+        return jsonify(datos)
+    except Exception as exc:
+        return jsonify({"error": f"Error al procesar matchmaking: {str(exc)}"}), 500
 
 
 @app.route("/api/evaluar-draft", methods=["POST"])
 def api_evaluar_draft():
-    """Evalúa en vivo un draft modificado o una simulación de laboratorio táctico."""
-    payload = request.get_json(force=True) or {}
-    roles_azul = payload.get("roles_azul", [])
-    roles_rojo = payload.get("roles_rojo", [])
-    df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
-    heroes_lista = df_heroes.to_dict(orient="records")
+    try:
+        payload = request.get_json() or {}
+        roles_azul = payload.get("roles_azul", [])
+        roles_rojo = payload.get("roles_rojo", [])
+        df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
+        heroes_lista = df_heroes.to_dict(orient="records")
 
-    diag_azul = motor_logico.evaluar_balance_composicion(roles_azul)
-    diag_rojo = motor_logico.evaluar_balance_composicion(roles_rojo)
-    counters_azul = motor_logico.inferir_counter_pick(roles_rojo, heroes_lista)
-    counters_rojo = motor_logico.inferir_counter_pick(roles_azul, heroes_lista)
+        diag_azul = motor_logico.evaluar_balance_composicion(roles_azul)
+        diag_rojo = motor_logico.evaluar_balance_composicion(roles_rojo)
+        counters_azul = motor_logico.inferir_counter_pick(roles_rojo, heroes_lista)
+        counters_rojo = motor_logico.inferir_counter_pick(roles_azul, heroes_lista)
 
-    return jsonify({
-        "azul": {"diagnostico": diag_azul, "counter_picks": counters_azul[:4]},
-        "rojo": {"diagnostico": diag_rojo, "counter_picks": counters_rojo[:4]},
-    })
+        return jsonify({
+            "azul": {"diagnostico": diag_azul, "counter_picks": counters_azul[:4]},
+            "rojo": {"diagnostico": diag_rojo, "counter_picks": counters_rojo[:4]},
+        })
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 @app.route("/api/simular-partida", methods=["POST"])
 def api_simular_partida():
-    """Simula el desenlace de la partida usando probabilidades de NumPy."""
-    payload = request.get_json(force=True) or {}
-    prob_azul = float(payload.get("prob_azul", 50.0))
-    miembros_azul = payload.get("miembros_azul", [])
-    miembros_rojo = payload.get("miembros_rojo", [])
+    try:
+        payload = request.get_json() or {}
+        prob_azul = float(payload.get("prob_azul", 50.0))
+        miembros_azul = payload.get("miembros_azul", [])
+        miembros_rojo = payload.get("miembros_rojo", [])
 
-    gana_azul = random.random() * 100.0 <= prob_azul
-    ganador = "Dragons Vanguard (Azul)" if gana_azul else "Phoenix Legion (Rojo)"
-    equipo_ganador = miembros_azul if gana_azul else miembros_rojo
+        gana_azul = (crypto_gen.random() * 100.0) <= prob_azul
+        ganador = "Dragons Vanguard (Azul)" if gana_azul else "Phoenix Legion (Rojo)"
+        equipo_ganador = miembros_azul if gana_azul else miembros_rojo
 
-    # Elegir MVP ponderado por performance_score
-    mvp = max(equipo_ganador, key=lambda x: x.get("performance_score", 0)) if equipo_ganador else {"nickname": "N/A"}
+        mvp = max(equipo_ganador, key=lambda x: x.get("performance_score", 0)) if equipo_ganador else {"nickname": "N/A"}
 
-    kills_ganador = int(np.random.randint(24, 42))
-    kills_perdedor = int(np.random.randint(12, max(13, kills_ganador - 4)))
-    duracion_min = int(np.random.randint(22, 39))
-    duracion_seg = int(np.random.randint(10, 59))
+        kills_ganador = int(crypto_gen.randint(24, 42))
+        kills_perdedor = int(crypto_gen.randint(12, max(13, kills_ganador - 4)))
+        duracion_min = int(crypto_gen.randint(22, 38))
+        duracion_seg = int(crypto_gen.randint(10, 59))
 
-    return jsonify({
-        "ganador": ganador,
-        "lado_ganador": "Azul" if gana_azul else "Rojo",
-        "marcador": f"{kills_ganador} - {kills_perdedor}" if gana_azul else f"{kills_perdedor} - {kills_ganador}",
-        "duracion": f"{duracion_min}m {duracion_seg:02d}s",
-        "mvp": mvp.get("nickname", "N/A"),
-        "mvp_score": mvp.get("performance_score", 0),
-    })
+        return jsonify({
+            "ganador": ganador,
+            "lado_ganador": "Azul" if gana_azul else "Rojo",
+            "marcador": f"{kills_ganador} - {kills_perdedor}" if gana_azul else f"{kills_perdedor} - {kills_ganador}",
+            "duracion": f"{duracion_min}m {duracion_seg:02d}s",
+            "mvp": mvp.get("nickname", "N/A"),
+            "mvp_score": mvp.get("performance_score", 0),
+        })
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 @app.route("/api/jugadores", methods=["GET"])
 def api_listar_jugadores():
-    ping_max = request.args.get("ping_max", default=70, type=int)
-    score_min = request.args.get("score_min", default=1400.0, type=float)
+    try:
+        ping_max = request.args.get("ping_max", default=70, type=int)
+        score_min = request.args.get("score_min", default=1400.0, type=float)
 
-    df_raw = AnaliticaPartidas.cargar_jugadores_csv(RUTA_JUGADORES)
-    enriquecidos = enriquecer_lista_jugadores(df_raw.to_dict(orient="records"))
-    ordenados = ordenar_jugadores_por_score(enriquecidos)
+        df_raw = AnaliticaPartidas.cargar_jugadores_csv(RUTA_JUGADORES)
+        enriquecidos = enriquecer_lista_jugadores(df_raw.to_dict(orient="records"))
+        ordenados = ordenar_jugadores_por_score(enriquecidos)
 
-    for j in ordenados:
-        j["elegible"] = (j["ping_ms"] <= ping_max) and (j["performance_score"] >= score_min)
+        for j in ordenados:
+            j["elegible"] = (j["ping_ms"] <= ping_max) and (j["performance_score"] >= score_min)
 
-    return jsonify(ordenados)
+        return jsonify(ordenados)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 @app.route("/api/jugadores", methods=["POST"])
 def api_agregar_jugador():
-    """Registra un nuevo jugador en el dataset CSV y devuelve sus métricas calculadas."""
-    data = request.get_json(force=True) or {}
-    nickname = str(data.get("nickname", "")).strip()
-    if not nickname:
-        return jsonify({"error": "El nickname es obligatorio."}), 400
+    try:
+        data = request.get_json() or {}
+        raw_nickname = str(data.get("nickname", "")).strip()
+        nickname = re.sub(r"[^\w\-]", "", raw_nickname)[:24]
+        if not nickname:
+            return jsonify({"error": "El nickname contiene caracteres inválidos o está vacío."}), 400
 
-    df_raw = pd.read_csv(RUTA_JUGADORES)
-    nuevo_id = f"P{len(df_raw) + 1:03d}"
+        df_raw = pd.read_csv(RUTA_JUGADORES)
+        nuevo_id = f"P{len(df_raw) + 1:03d}"
 
-    nuevo_registro = {
-        "id_jugador": nuevo_id,
-        "nickname": nickname,
-        "victorias": int(data.get("victorias", 50)),
-        "derrotas": int(data.get("derrotas", 40)),
-        "kills": int(data.get("kills", 300)),
-        "deaths": int(data.get("deaths", 200)),
-        "assists": int(data.get("assists", 350)),
-        "rol_preferido": data.get("rol_preferido", "Tirador"),
-        "ping_ms": int(data.get("ping_ms", 35)),
-        "mmr_base": int(data.get("mmr_base", 1550)),
-    }
+        nuevo_registro = {
+            "id_jugador": nuevo_id,
+            "nickname": nickname,
+            "victorias": max(0, int(data.get("victorias", 50))),
+            "derrotas": max(0, int(data.get("derrotas", 40))),
+            "kills": max(0, int(data.get("kills", 300))),
+            "deaths": max(0, int(data.get("deaths", 200))),
+            "assists": max(0, int(data.get("assists", 350))),
+            "rol_preferido": str(data.get("rol_preferido", "Tirador")),
+            "ping_ms": max(5, min(999, int(data.get("ping_ms", 35)))),
+            "mmr_base": max(500, min(3500, int(data.get("mmr_base", 1550)))),
+        }
 
-    df_actualizado = pd.concat([df_raw, pd.DataFrame([nuevo_registro])], ignore_index=True)
-    df_actualizado.to_csv(RUTA_JUGADORES, index=False)
+        df_actualizado = pd.concat([df_raw, pd.DataFrame([nuevo_registro])], ignore_index=True)
+        df_actualizado.to_csv(RUTA_JUGADORES, index=False)
 
-    enriquecido = enriquecer_lista_jugadores([nuevo_registro])[0]
-    return jsonify({"mensaje": "Jugador registrado exitosamente.", "jugador": enriquecido}), 201
+        enriquecido = enriquecer_lista_jugadores([nuevo_registro])[0]
+        return jsonify({"mensaje": "Jugador registrado exitosamente.", "jugador": enriquecido}), 201
+    except Exception as exc:
+        return jsonify({"error": f"Error al registrar jugador: {str(exc)}"}), 500
 
 
 @app.route("/api/heroes", methods=["GET"])
 def api_listar_heroes():
-    df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
-    return jsonify(df_heroes.to_dict(orient="records"))
+    try:
+        df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
+        return jsonify(df_heroes.to_dict(orient="records"))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 if __name__ == "__main__":
     puerto = int(os.environ.get("PORT", 5000))
-    print(f"\n[+] NEXUS ARENA Server iniciado en http://localhost:{puerto}")
-    app.run(host="0.0.0.0", port=puerto, debug=False)
+    host = os.environ.get("HOST", "127.0.0.1")
+    app.run(host=host, port=puerto, debug=False)
