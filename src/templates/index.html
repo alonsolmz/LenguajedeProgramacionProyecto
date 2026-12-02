@@ -29,6 +29,7 @@
         <div class="nav-tabs">
             <button type="button" class="nav-tab active" data-tab="arena" id="tab-btn-arena">⚔️ Arena Matchmaker</button>
             <button type="button" class="nav-tab" data-tab="jugadores" id="tab-btn-jugadores">👥 Pool de Jugadores</button>
+            <button type="button" class="nav-tab" data-tab="comparador" id="tab-btn-comparador">🆚 Comparador 1v1</button>
             <button type="button" class="nav-tab" data-tab="laboratorio" id="tab-btn-laboratorio">🧠 Laboratorio Táctico</button>
             <button type="button" class="nav-tab" data-tab="analitica" id="tab-btn-analitica">📊 Analítica Global</button>
         </div>
@@ -65,6 +66,7 @@
                 <div class="control-actions">
                     <button type="button" class="btn btn-primary" id="btn-buscar-partida">⚡ Buscar Partida</button>
                     <button type="button" class="btn btn-accent" id="btn-simular-partida">🎮 Simular Resultado</button>
+                    <button type="button" class="btn btn-outline" id="btn-exportar-match" title="Descargar reporte JSON de la partida">📥 JSON</button>
                 </div>
             </div>
 
@@ -104,6 +106,10 @@
             </div>
 
             <div id="resultado-simulacion" class="sim-banner hidden"></div>
+
+            <div class="swap-hint" id="swap-hint-bar">
+                <span>💡 <strong>Balanceo Manual:</strong> Haz clic en <code>⇄</code> en un jugador y luego en otro del equipo contrario para intercambiarlos y recalcular el equilibrio en vivo.</span>
+            </div>
 
             <div class="match-container">
                 <div class="team-card blue">
@@ -147,7 +153,11 @@
                     <button type="button" class="filter-btn" data-rol="Mago">Mago</button>
                     <button type="button" class="filter-btn" data-rol="Luchador">Luchador</button>
                 </div>
-                <button type="button" class="btn btn-primary" id="btn-abrir-modal-jugador">+ Registrar Jugador</button>
+                <div class="toolbar-actions">
+                    <button type="button" class="btn btn-outline" id="btn-export-csv">📥 CSV</button>
+                    <button type="button" class="btn btn-outline" id="btn-export-json">📥 JSON</button>
+                    <button type="button" class="btn btn-primary" id="btn-abrir-modal-jugador">+ Registrar Jugador</button>
+                </div>
             </div>
 
             <div class="panel-box">
@@ -163,11 +173,45 @@
                                 <th>Winrate</th>
                                 <th>Ping</th>
                                 <th>Performance Score</th>
-                                <th>Estado en Cola</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-jugadores"></tbody>
                     </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA: COMPARADOR 1 VS 1 (HEAD-TO-HEAD) -->
+        <section id="vista-comparador" class="view-section">
+            <div class="panel-box" style="margin-bottom: 22px;">
+                <div class="comp-selectors">
+                    <div class="comp-select-box blue">
+                        <label for="select-comp-a">JUGADOR A (DESAFIANTE)</label>
+                        <select id="select-comp-a"></select>
+                    </div>
+                    <div class="comp-vs-badge">VS</div>
+                    <div class="comp-select-box red">
+                        <label for="select-comp-b">JUGADOR B (OPONENTE)</label>
+                        <select id="select-comp-b"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="comp-grid">
+                <div class="panel-box">
+                    <h3>📡 Radar Comparativo de Habilidades</h3>
+                    <p class="muted-text">Comparación normalizada en 5 dimensiones competitivas.</p>
+                    <div class="chart-wrapper" style="height: 360px;">
+                        <canvas id="chart-radar-1v1"></canvas>
+                    </div>
+                </div>
+
+                <div class="panel-box">
+                    <h3>⚖️ Desglose Estadístico Head-to-Head</h3>
+                    <div id="comp-veredicto" class="comp-verdict-box"></div>
+                    <div id="comp-tabla-stats" class="comp-stats-list"></div>
                 </div>
             </div>
         </section>
@@ -271,14 +315,15 @@
         </section>
     </main>
 
-    <!-- MODAL PARA REGISTRAR NUEVO JUGADOR -->
+    <!-- MODAL PARA REGISTRAR / EDITAR JUGADOR -->
     <div id="modal-jugador" class="modal-overlay hidden">
         <div class="modal-card">
             <div class="modal-header">
-                <h3>Registrar Nuevo Jugador en Cola</h3>
+                <h3 id="modal-jugador-titulo">Registrar Nuevo Jugador en Cola</h3>
                 <button type="button" class="btn-close" id="btn-cerrar-modal-jugador">✕</button>
             </div>
             <form id="form-nuevo-jugador">
+                <input type="hidden" id="edit-player-id" value="">
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="new-nick">Nickname *</label>

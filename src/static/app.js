@@ -7,8 +7,10 @@ let allPlayersData = [];
 let allHeroesData = [];
 let currentRoleFilter = "Todos";
 let labRivalRoles = [];
+let swapSelection = null;
 let chartRolesInstance = null;
 let chartHistogramaInstance = null;
+let chartRadar1v1Instance = null;
 
 // ============================================================================
 // SANITIZACIÓN XSS Y UTILIDADES SEGURAS
@@ -47,6 +49,7 @@ function cambiarVista(tabName) {
     if (targetTab) targetTab.classList.add("active");
 
     if (tabName === "jugadores") cargarPoolJugadores();
+    if (tabName === "comparador") cargarComparador1v1();
     if (tabName === "laboratorio") cargarCatalogoHeroes();
 }
 
@@ -132,10 +135,18 @@ function renderizarEquipo(lado, equipo) {
 
     equipo.miembros.forEach((m, idx) => {
         const row = document.createElement("div");
-        row.className = "player-row";
+        const isSelected = swapSelection && swapSelection.lado === lado && swapSelection.idx === idx;
+        row.className = isSelected ? "player-row swap-selected" : "player-row";
 
         const left = document.createElement("div");
         left.className = "player-left";
+
+        const btnSwap = document.createElement("button");
+        btnSwap.type = "button";
+        btnSwap.className = "btn-swap";
+        btnSwap.title = "Intercambiar jugador con el equipo contrario";
+        btnSwap.textContent = "⇄";
+        btnSwap.addEventListener("click", () => manejarSwapJugador(lado, idx));
 
         const nick = document.createElement("strong");
         nick.textContent = m.nickname;
@@ -160,6 +171,7 @@ function renderizarEquipo(lado, equipo) {
 
         select.addEventListener("change", (e) => cambiarHeroeDraft(lado, idx, e.target));
 
+        left.appendChild(btnSwap);
         left.appendChild(nick);
         left.appendChild(roleTag);
         left.appendChild(select);
@@ -174,6 +186,89 @@ function renderizarEquipo(lado, equipo) {
     });
 
     renderizarDiagnosticoLogico(lado, equipo.diagnostico_logico, equipo.counter_picks_recomendados);
+}
+
+async function manejarSwapJugador(lado, idx) {
+    if (!currentMatchData) return;
+
+    if (!swapSelection) {
+        swapSelection = { lado, idx };
+        renderizarEquipo("azul", currentMatchData.equipo_azul);
+        renderizarEquipo("rojo", currentMatchData.equipo_rojo);
+        const jugador = (lado === "azul" ? currentMatchData.equipo_azul : currentMatchData.equipo_rojo).miembros[idx];
+        mostrarToast(`⇄ ${jugador.nickname} seleccionado. Elige un jugador del equipo contrario.`);
+        return;
+    }
+
+    if (swapSelection.lado === lado && swapSelection.idx === idx) {
+        swapSelection = null;
+        renderizarEquipo("azul", currentMatchData.equipo_azul);
+        renderizarEquipo("rojo", currentMatchData.equipo_rojo);
+        return;
+    }
+
+    if (swapSelection.lado === lado) {
+        swapSelection = { lado, idx };
+        renderizarEquipo("azul", currentMatchData.equipo_azul);
+        renderizarEquipo("rojo", currentMatchData.equipo_rojo);
+        return;
+    }
+
+    // Realizar intercambio entre Azul y Rojo
+    const idxAzul = swapSelection.lado === "azul" ? swapSelection.idx : idx;
+    const idxRojo = swapSelection.lado === "rojo" ? swapSelection.idx : idx;
+
+    const jAzul = currentMatchData.equipo_azul.miembros[idxAzul];
+    const jRojo = currentMatchData.equipo_rojo.miembros[idxRojo];
+
+    currentMatchData.equipo_azul.miembros[idxAzul] = jRojo;
+    currentMatchData.equipo_rojo.miembros[idxRojo] = jAzul;
+    swapSelection = null;
+
+    try {
+        const res = await fetch("/api/recalcular-balance", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                miembros_azul: currentMatchData.equipo_azul.miembros,
+                miembros_rojo: currentMatchData.equipo_rojo.miembros,
+            }),
+        });
+        const recalc = await res.json();
+
+        currentMatchData.equipo_azul.score_promedio = recalc.score_promedio_azul;
+        currentMatchData.equipo_rojo.score_promedio = recalc.score_promedio_rojo;
+        currentMatchData.equipo_azul.diagnostico_logico = recalc.azul.diagnostico;
+        currentMatchData.equipo_azul.counter_picks_recomendados = recalc.azul.counter_picks;
+        currentMatchData.equipo_rojo.diagnostico_logico = recalc.rojo.diagnostico;
+        currentMatchData.equipo_rojo.counter_picks_recomendados = recalc.rojo.counter_picks;
+
+        currentMatchData.partida.disparidad = recalc.disparidad;
+        currentMatchData.partida.equidad_pct = recalc.equidad_pct;
+        currentMatchData.partida.calificacion = recalc.calificacion;
+        currentMatchData.partida.prob_azul = recalc.prob_azul;
+        currentMatchData.partida.prob_rojo = recalc.prob_rojo;
+
+        renderizarMatch(currentMatchData);
+        mostrarToast(`✅ Intercambio realizado: ${jAzul.nickname} ⇄ ${jRojo.nickname}`);
+    } catch (err) {
+        console.error(err);
+        mostrarToast("Error al recalcular el balance.");
+    }
+}
+
+function exportarMatchJSON() {
+    if (!currentMatchData) return;
+    const blob = new Blob([JSON.stringify(currentMatchData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `partida_${currentMatchData.partida.id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    mostrarToast(`📥 Reporte partida_${currentMatchData.partida.id}.json descargado.`);
 }
 
 function renderizarDiagnosticoLogico(lado, diag, counters) {
@@ -380,6 +475,28 @@ function filtrarTablaJugadores() {
         spEst.textContent = j.elegible ? "Elegible" : "Filtrado";
         tdEst.appendChild(spEst);
 
+        const tdAct = document.createElement("td");
+        const divAct = document.createElement("div");
+        divAct.className = "table-actions";
+
+        const btnEdit = document.createElement("button");
+        btnEdit.type = "button";
+        btnEdit.className = "btn-icon edit";
+        btnEdit.title = "Editar jugador";
+        btnEdit.textContent = "✏️";
+        btnEdit.addEventListener("click", () => abrirModalEditarJugador(j));
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "btn-icon delete";
+        btnDel.title = "Eliminar jugador";
+        btnDel.textContent = "🗑️";
+        btnDel.addEventListener("click", () => eliminarJugador(j.id_jugador, j.nickname));
+
+        divAct.appendChild(btnEdit);
+        divAct.appendChild(btnDel);
+        tdAct.appendChild(divAct);
+
         tr.appendChild(tdId);
         tr.appendChild(tdNick);
         tr.appendChild(tdRol);
@@ -389,6 +506,7 @@ function filtrarTablaJugadores() {
         tr.appendChild(tdPing);
         tr.appendChild(tdScore);
         tr.appendChild(tdEst);
+        tr.appendChild(tdAct);
 
         tbody.appendChild(tr);
     });
@@ -396,6 +514,35 @@ function filtrarTablaJugadores() {
 
 function abrirModalJugador() {
     const modal = document.getElementById("modal-jugador");
+    const title = document.getElementById("modal-jugador-titulo");
+    const editId = document.getElementById("edit-player-id");
+    const form = document.getElementById("form-nuevo-jugador");
+    if (form) form.reset();
+    if (editId) editId.value = "";
+    if (title) title.textContent = "Registrar Nuevo Jugador en Cola";
+    if (modal) modal.classList.remove("hidden");
+}
+
+function abrirModalEditarJugador(j) {
+    const modal = document.getElementById("modal-jugador");
+    const title = document.getElementById("modal-jugador-titulo");
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+    };
+
+    setVal("edit-player-id", j.id_jugador);
+    setVal("new-nick", j.nickname);
+    setVal("new-rol", j.rol_preferido);
+    setVal("new-mmr", j.mmr_base);
+    setVal("new-ping", j.ping_ms);
+    setVal("new-wins", j.victorias);
+    setVal("new-losses", j.derrotas);
+    setVal("new-kills", j.kills);
+    setVal("new-deaths", j.deaths);
+    setVal("new-assists", j.assists);
+
+    if (title) title.textContent = `Editar Jugador (${j.id_jugador})`;
     if (modal) modal.classList.remove("hidden");
 }
 
@@ -411,6 +558,7 @@ async function guardarNuevoJugador(e) {
         return el ? el.value : "";
     };
 
+    const editId = val("edit-player-id").trim();
     const payload = {
         nickname: val("new-nick"),
         rol_preferido: val("new-rol"),
@@ -423,9 +571,12 @@ async function guardarNuevoJugador(e) {
         assists: val("new-assists"),
     };
 
+    const url = editId ? `/api/jugadores/${encodeURIComponent(editId)}` : "/api/jugadores";
+    const method = editId ? "PUT" : "POST";
+
     try {
-        const res = await fetch("/api/jugadores", {
-            method: "POST",
+        const res = await fetch(url, {
+            method,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
         });
@@ -435,16 +586,196 @@ async function guardarNuevoJugador(e) {
             cerrarModalJugador();
             const form = document.getElementById("form-nuevo-jugador");
             if (form) form.reset();
-            mostrarToast(`✅ Jugador ${resp.jugador.nickname} registrado (Score: ${resp.jugador.performance_score})`);
+            const accionTxt = editId ? "actualizado" : "registrado";
+            mostrarToast(`✅ Jugador ${resp.jugador.nickname} ${accionTxt} (Score: ${resp.jugador.performance_score})`);
             await cargarPoolJugadores();
             await buscarPartida();
         } else {
             const errData = await res.json();
-            mostrarToast("❌ " + (errData.error || "Error al registrar el jugador."));
+            mostrarToast("❌ " + (errData.error || "Error al guardar el jugador."));
         }
     } catch (err) {
         console.error(err);
-        mostrarToast("Error de conexión al registrar jugador.");
+        mostrarToast("Error de conexión al guardar jugador.");
+    }
+}
+
+async function eliminarJugador(idJugador, nickname) {
+    if (!window.confirm(`¿Seguro que deseas eliminar a ${nickname} (${idJugador}) del pool?`)) {
+        return;
+    }
+    try {
+        const res = await fetch(`/api/jugadores/${encodeURIComponent(idJugador)}`, {
+            method: "DELETE",
+        });
+        if (res.ok) {
+            mostrarToast(`🗑️ Jugador ${nickname} eliminado.`);
+            await cargarPoolJugadores();
+            await buscarPartida();
+        } else {
+            const errData = await res.json();
+            mostrarToast("❌ " + (errData.error || "No se pudo eliminar."));
+        }
+    } catch (err) {
+        console.error(err);
+        mostrarToast("Error de conexión al eliminar jugador.");
+    }
+}
+
+function exportarPool(formato) {
+    window.location.href = `/api/exportar/jugadores?formato=${encodeURIComponent(formato)}`;
+    mostrarToast(`📥 Descargando reporte en formato ${formato.toUpperCase()}...`);
+}
+
+// ============================================================================
+// VISTA: COMPARADOR 1 VS 1 (HEAD-TO-HEAD)
+// ============================================================================
+async function cargarComparador1v1() {
+    if (allPlayersData.length === 0) {
+        await cargarPoolJugadores();
+    }
+    const selA = document.getElementById("select-comp-a");
+    const selB = document.getElementById("select-comp-b");
+    if (!selA || !selB || allPlayersData.length < 2) return;
+
+    const prevA = selA.value;
+    const prevB = selB.value;
+
+    selA.innerHTML = "";
+    selB.innerHTML = "";
+
+    allPlayersData.forEach(j => {
+        const label = `${j.nickname} (${j.rol_preferido} - ${j.performance_score} pts)`;
+        const optA = document.createElement("option");
+        optA.value = j.id_jugador;
+        optA.textContent = label;
+
+        const optB = document.createElement("option");
+        optB.value = j.id_jugador;
+        optB.textContent = label;
+
+        selA.appendChild(optA);
+        selB.appendChild(optB);
+    });
+
+    selA.value = prevA && allPlayersData.some(j => j.id_jugador === prevA) ? prevA : allPlayersData[0].id_jugador;
+    selB.value = prevB && allPlayersData.some(j => j.id_jugador === prevB) ? prevB : allPlayersData[1].id_jugador;
+
+    renderizarComparador1v1();
+}
+
+function renderizarComparador1v1() {
+    const selA = document.getElementById("select-comp-a");
+    const selB = document.getElementById("select-comp-b");
+    if (!selA || !selB) return;
+
+    const jA = allPlayersData.find(j => j.id_jugador === selA.value);
+    const jB = allPlayersData.find(j => j.id_jugador === selB.value);
+    if (!jA || !jB) return;
+
+    // Normalizar 5 métricas [0-100] para el gráfico de radar
+    const norm = (j) => [
+        Math.min(100, Number(((j.performance_score / 2200) * 100).toFixed(1))),
+        Math.min(100, Number(((j.mmr_base / 2000) * 100).toFixed(1))),
+        Math.min(100, Number((j.winrate * 100).toFixed(1))),
+        Math.min(100, Number((j.kda * 10).toFixed(1))),
+        Math.max(5, Math.min(100, Number((100 - j.ping_ms * 0.45).toFixed(1)))),
+    ];
+
+    const canvasRadar = document.getElementById("chart-radar-1v1");
+    if (canvasRadar) {
+        if (chartRadar1v1Instance) chartRadar1v1Instance.destroy();
+        const ctx = canvasRadar.getContext("2d");
+        chartRadar1v1Instance = new Chart(ctx, {
+            type: "radar",
+            data: {
+                labels: ["Performance Score", "MMR Base", "Winrate %", "KDA Ratio", "Estabilidad Ping"],
+                datasets: [
+                    {
+                        label: jA.nickname,
+                        data: norm(jA),
+                        backgroundColor: "rgba(59, 130, 246, 0.25)",
+                        borderColor: "#3B82F6",
+                        pointBackgroundColor: "#60A5FA",
+                        borderWidth: 2,
+                    },
+                    {
+                        label: jB.nickname,
+                        data: norm(jB),
+                        backgroundColor: "rgba(239, 68, 68, 0.25)",
+                        borderColor: "#EF4444",
+                        pointBackgroundColor: "#F87171",
+                        borderWidth: 2,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: "#E2E8F0" } } },
+                scales: {
+                    r: {
+                        min: 0,
+                        max: 100,
+                        angleLines: { color: "#1E293B" },
+                        grid: { color: "#1E293B" },
+                        pointLabels: { color: "#94A3B8", font: { size: 12 } },
+                        ticks: { display: false },
+                    },
+                },
+            },
+        });
+    }
+
+    // Veredicto estadístico
+    const veredictoEl = document.getElementById("comp-veredicto");
+    if (veredictoEl) {
+        veredictoEl.innerHTML = "";
+        const diff = Math.abs(jA.performance_score - jB.performance_score).toFixed(2);
+        const ganador = jA.performance_score >= jB.performance_score ? jA : jB;
+        const pVer = document.createElement("p");
+        pVer.textContent = jA.id_jugador === jB.id_jugador
+            ? "Estás comparando al mismo jugador consigo mismo."
+            : `🏆 Ventaja estadística para ${ganador.nickname} (${ganador.rol_preferido}) por +${diff} pts de Performance Score.`;
+        veredictoEl.appendChild(pVer);
+    }
+
+    // Filas Head-to-Head
+    const statsList = document.getElementById("comp-tabla-stats");
+    if (statsList) {
+        statsList.innerHTML = "";
+        const metricas = [
+            { label: "Performance Score", a: jA.performance_score, b: jB.performance_score, higherBetter: true, suffix: " pts" },
+            { label: "MMR Base", a: jA.mmr_base, b: jB.mmr_base, higherBetter: true, suffix: "" },
+            { label: "Winrate", a: Number((jA.winrate * 100).toFixed(1)), b: Number((jB.winrate * 100).toFixed(1)), higherBetter: true, suffix: "%" },
+            { label: "KDA Ratio", a: jA.kda, b: jB.kda, higherBetter: true, suffix: "" },
+            { label: "Latencia (Ping)", a: jA.ping_ms, b: jB.ping_ms, higherBetter: false, suffix: " ms" },
+        ];
+
+        metricas.forEach(m => {
+            const row = document.createElement("div");
+            row.className = "comp-stat-row";
+
+            const aWins = m.higherBetter ? m.a > m.b : m.a < m.b;
+            const bWins = m.higherBetter ? m.b > m.a : m.b < m.a;
+
+            const spanA = document.createElement("span");
+            spanA.className = `comp-stat-val-a ${aWins ? "comp-winner" : ""}`;
+            spanA.textContent = `${m.a}${m.suffix}`;
+
+            const spanLbl = document.createElement("span");
+            spanLbl.className = "comp-stat-label";
+            spanLbl.textContent = m.label;
+
+            const spanB = document.createElement("span");
+            spanB.className = `comp-stat-val-b ${bWins ? "comp-winner" : ""}`;
+            spanB.textContent = `${m.b}${m.suffix}`;
+
+            row.appendChild(spanA);
+            row.appendChild(spanLbl);
+            row.appendChild(spanB);
+            statsList.appendChild(row);
+        });
     }
 }
 
@@ -740,11 +1071,13 @@ function inicializarEventListeners() {
     // Tabs de navegación
     const tabArena = document.getElementById("tab-btn-arena");
     const tabJugadores = document.getElementById("tab-btn-jugadores");
+    const tabComparador = document.getElementById("tab-btn-comparador");
     const tabLab = document.getElementById("tab-btn-laboratorio");
     const tabAnalitica = document.getElementById("tab-btn-analitica");
 
     if (tabArena) tabArena.addEventListener("click", () => cambiarVista("arena"));
     if (tabJugadores) tabJugadores.addEventListener("click", () => cambiarVista("jugadores"));
+    if (tabComparador) tabComparador.addEventListener("click", () => cambiarVista("comparador"));
     if (tabLab) tabLab.addEventListener("click", () => cambiarVista("laboratorio"));
     if (tabAnalitica) tabAnalitica.addEventListener("click", () => cambiarVista("analitica"));
 
@@ -754,6 +1087,7 @@ function inicializarEventListeners() {
     const sliderScore = document.getElementById("slider-score");
     const btnBuscar = document.getElementById("btn-buscar-partida");
     const btnSimular = document.getElementById("btn-simular-partida");
+    const btnExportMatch = document.getElementById("btn-exportar-match");
 
     if (selectModo) selectModo.addEventListener("change", buscarPartida);
     if (sliderPing) {
@@ -766,6 +1100,19 @@ function inicializarEventListeners() {
     }
     if (btnBuscar) btnBuscar.addEventListener("click", buscarPartida);
     if (btnSimular) btnSimular.addEventListener("click", simularPartida);
+    if (btnExportMatch) btnExportMatch.addEventListener("click", exportarMatchJSON);
+
+    // Exportación Pool
+    const btnExportCsv = document.getElementById("btn-export-csv");
+    const btnExportJson = document.getElementById("btn-export-json");
+    if (btnExportCsv) btnExportCsv.addEventListener("click", () => exportarPool("csv"));
+    if (btnExportJson) btnExportJson.addEventListener("click", () => exportarPool("json"));
+
+    // Comparador 1v1
+    const selCompA = document.getElementById("select-comp-a");
+    const selCompB = document.getElementById("select-comp-b");
+    if (selCompA) selCompA.addEventListener("change", renderizarComparador1v1);
+    if (selCompB) selCompB.addEventListener("change", renderizarComparador1v1);
 
     // Búsqueda y filtros de Pool
     const inputBuscar = document.getElementById("input-buscar-jugador");

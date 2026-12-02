@@ -6,10 +6,10 @@ import os
 import sys
 import secrets
 import re
-from typing import Tuple, List, Dict, Any
+from typing import Tuple, List, Dict, Any, Optional
 import numpy as np
 import pandas as pd
-from flask import Flask, jsonify, request, render_template
+from flask import Flask, jsonify, request, render_template, Response
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(BASE_DIR)
@@ -257,30 +257,44 @@ def api_listar_jugadores():
         return jsonify({"error": str(exc)}), 500
 
 
+def _normalizar_datos_jugador(data: Dict[str, Any], id_jugador: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    raw_nickname = str(data.get("nickname", "")).strip()
+    nickname = re.sub(r"[^\w\-]", "", raw_nickname)[:24]
+    if not nickname:
+        return None, "El nickname contiene caracteres inválidos o está vacío."
+
+    registro = {
+        "id_jugador": id_jugador,
+        "nickname": nickname,
+        "victorias": max(0, int(data.get("victorias", 50))),
+        "derrotas": max(0, int(data.get("derrotas", 40))),
+        "kills": max(0, int(data.get("kills", 300))),
+        "deaths": max(0, int(data.get("deaths", 200))),
+        "assists": max(0, int(data.get("assists", 350))),
+        "rol_preferido": str(data.get("rol_preferido", "Tirador")),
+        "ping_ms": max(5, min(999, int(data.get("ping_ms", 35)))),
+        "mmr_base": max(500, min(3500, int(data.get("mmr_base", 1550)))),
+    }
+    return registro, None
+
+
 @app.route("/api/jugadores", methods=["POST"])
 def api_agregar_jugador():
     try:
         data = request.get_json() or {}
-        raw_nickname = str(data.get("nickname", "")).strip()
-        nickname = re.sub(r"[^\w\-]", "", raw_nickname)[:24]
-        if not nickname:
-            return jsonify({"error": "El nickname contiene caracteres inválidos o está vacío."}), 400
-
         df_raw = pd.read_csv(RUTA_JUGADORES)
-        nuevo_id = f"P{len(df_raw) + 1:03d}"
 
-        nuevo_registro = {
-            "id_jugador": nuevo_id,
-            "nickname": nickname,
-            "victorias": max(0, int(data.get("victorias", 50))),
-            "derrotas": max(0, int(data.get("derrotas", 40))),
-            "kills": max(0, int(data.get("kills", 300))),
-            "deaths": max(0, int(data.get("deaths", 200))),
-            "assists": max(0, int(data.get("assists", 350))),
-            "rol_preferido": str(data.get("rol_preferido", "Tirador")),
-            "ping_ms": max(5, min(999, int(data.get("ping_ms", 35)))),
-            "mmr_base": max(500, min(3500, int(data.get("mmr_base", 1550)))),
-        }
+        # Generar siguiente ID único evitando colisiones tras eliminaciones
+        max_num = 0
+        for pid in df_raw["id_jugador"].astype(str):
+            m = re.search(r"(\d+)$", pid)
+            if m:
+                max_num = max(max_num, int(m.group(1)))
+        nuevo_id = f"P{max_num + 1:03d}"
+
+        nuevo_registro, err = _normalizar_datos_jugador(data, nuevo_id)
+        if err or not nuevo_registro:
+            return jsonify({"error": err}), 400
 
         df_actualizado = pd.concat([df_raw, pd.DataFrame([nuevo_registro])], ignore_index=True)
         df_actualizado.to_csv(RUTA_JUGADORES, index=False)
@@ -289,6 +303,115 @@ def api_agregar_jugador():
         return jsonify({"mensaje": "Jugador registrado exitosamente.", "jugador": enriquecido}), 201
     except Exception as exc:
         return jsonify({"error": f"Error al registrar jugador: {str(exc)}"}), 500
+
+
+@app.route("/api/jugadores/<id_jugador>", methods=["PUT"])
+def api_editar_jugador(id_jugador: str):
+    try:
+        data = request.get_json() or {}
+        df_raw = pd.read_csv(RUTA_JUGADORES)
+        mask = df_raw["id_jugador"].astype(str) == str(id_jugador)
+        if not mask.any():
+            return jsonify({"error": f"Jugador {id_jugador} no encontrado."}), 404
+
+        registro, err = _normalizar_datos_jugador(data, str(id_jugador))
+        if err or not registro:
+            return jsonify({"error": err}), 400
+
+        for col, val in registro.items():
+            df_raw.loc[mask, col] = val
+
+        df_raw.to_csv(RUTA_JUGADORES, index=False)
+        enriquecido = enriquecer_lista_jugadores([registro])[0]
+        return jsonify({"mensaje": "Jugador actualizado.", "jugador": enriquecido})
+    except Exception as exc:
+        return jsonify({"error": f"Error al editar jugador: {str(exc)}"}), 500
+
+
+@app.route("/api/jugadores/<id_jugador>", methods=["DELETE"])
+def api_eliminar_jugador(id_jugador: str):
+    try:
+        df_raw = pd.read_csv(RUTA_JUGADORES)
+        mask = df_raw["id_jugador"].astype(str) == str(id_jugador)
+        if not mask.any():
+            return jsonify({"error": f"Jugador {id_jugador} no encontrado."}), 404
+
+        df_filtrado = df_raw[~mask]
+        df_filtrado.to_csv(RUTA_JUGADORES, index=False)
+        return jsonify({"mensaje": f"Jugador {id_jugador} eliminado correctamente."})
+    except Exception as exc:
+        return jsonify({"error": f"Error al eliminar jugador: {str(exc)}"}), 500
+
+
+@app.route("/api/exportar/jugadores", methods=["GET"])
+def api_exportar_jugadores():
+    try:
+        formato = request.args.get("formato", default="csv", type=str).lower()
+        df_raw = AnaliticaPartidas.cargar_jugadores_csv(RUTA_JUGADORES)
+        enriquecidos = enriquecer_lista_jugadores(df_raw.to_dict(orient="records"))
+        ordenados = ordenar_jugadores_por_score(enriquecidos)
+
+        if formato == "json":
+            df_out = pd.DataFrame(ordenados)
+            return Response(
+                df_out.to_json(orient="records", indent=2),
+                mimetype="application/json",
+                headers={"Content-Disposition": "attachment; filename=nexus_jugadores_reporte.json"},
+            )
+
+        df_out = pd.DataFrame(ordenados)
+        return Response(
+            df_out.to_csv(index=False),
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=nexus_jugadores_reporte.csv"},
+        )
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.route("/api/recalcular-balance", methods=["POST"])
+def api_recalcular_balance():
+    """Recalcula métricas, equidad, probabilidad y lógica tras intercambio manual 5v5."""
+    try:
+        payload = request.get_json() or {}
+        miembros_azul = payload.get("miembros_azul", [])
+        miembros_rojo = payload.get("miembros_rojo", [])
+
+        scores_azul = [float(m.get("performance_score", 0.0)) for m in miembros_azul]
+        scores_rojo = [float(m.get("performance_score", 0.0)) for m in miembros_rojo]
+
+        prom_a = calcular_promedio_metrica(miembros_azul, "performance_score")
+        prom_b = calcular_promedio_metrica(miembros_rojo, "performance_score")
+        calidad = AnaliticaPartidas.evaluar_calidad_match(scores_azul, scores_rojo)
+
+        roles_azul = [m.get("rol_actual") or m.get("rol_preferido") for m in miembros_azul]
+        roles_rojo = [m.get("rol_actual") or m.get("rol_preferido") for m in miembros_rojo]
+
+        df_heroes = AnaliticaPartidas.cargar_heroes_csv(RUTA_HEROES)
+        heroes_lista = df_heroes.to_dict(orient="records")
+
+        diag_azul = motor_logico.evaluar_balance_composicion(roles_azul)
+        diag_rojo = motor_logico.evaluar_balance_composicion(roles_rojo)
+        counters_azul = motor_logico.inferir_counter_pick(roles_rojo, heroes_lista)
+        counters_rojo = motor_logico.inferir_counter_pick(roles_azul, heroes_lista)
+
+        prob_a, prob_b = _calcular_probabilidad_victoria(
+            prom_a, prom_b, diag_azul["es_balanceado"], diag_rojo["es_balanceado"]
+        )
+
+        return jsonify({
+            "score_promedio_azul": prom_a,
+            "score_promedio_rojo": prom_b,
+            "disparidad": calidad["diferencia_score"],
+            "equidad_pct": calidad["indice_equidad_pct"],
+            "calificacion": calidad["calificacion"],
+            "prob_azul": prob_a,
+            "prob_rojo": prob_b,
+            "azul": {"diagnostico": diag_azul, "counter_picks": counters_azul[:4]},
+            "rojo": {"diagnostico": diag_rojo, "counter_picks": counters_rojo[:4]},
+        })
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 @app.route("/api/heroes", methods=["GET"])
